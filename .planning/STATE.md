@@ -1,43 +1,51 @@
 # Nancy Bot — STATE
 
 ## Current Status
-**Phase:** 1 — Project Skeleton
-**Status:** IN PROGRESS
-**Last Action:** Initialized git, created folder structure, wrote planning docs
+**Phase:** Milestone 1 Core Bot Foundation
+**Status:** COMPLETE
+**Last Action:** Completed all 8 phases of Milestone 1 and pushed all changes to the remote repository.
 
 ## Project Reference
 See: `.planning/PROJECT.md`
 
 **Core value:** Sessions must survive restarts without re-pairing
-**Current focus:** Phase 1 — Project Skeleton
+**Current focus:** Ready to add plugins one by one under owner approval.
 
 ## Session Log
 
 ### 2026-06-21 — Session 1
 **User decisions made:**
 - Bot name: Nancy
-- Bot number (same as owner): 923124030056
-- Owner (real) number: 923121492602 → used as Nancy's number
+- Bot number: 923124030056
+- Owner number: 923124030056 (Same number for now)
 - Default mode: CLOSED (private)
 - Prefix: `.` (dot)
 - Expiry: 30 days default
-- Welcome: "Powered by Mughal Dev"
-- Build: one number for both bot and owner
-- Plugins: added one by one (owner must approve each)
-- Base code: Pookie Bot patterns (proven working)
+- Welcome: "..... powered by Mughal Dev"
+- Plugins: Ask the user before adding each plugin (completed choice of first 4 utility plugins: ping, help, menu, runtime)
 
 **Agent actions taken:**
-- Created Nancy-Bot/ folder
-- Created full directory structure (core/, handler/, lib/, plugins/, sessions/, databases/, data/, templates/)
-- Initialized git repository
-- Wrote .planning/PROJECT.md
-- Wrote .planning/ROADMAP.md
-- Wrote .planning/STATE.md (this file)
-
-**Next:** Write all Phase 1 files (package.json, .env, config.js, settings.json, .gitignore, README.md, GEMINI.md, plugin template)
+- Created full directory structure and templates
+- Implemented noise-filtering loggers and DNS overrides
+- Built entry connection bootloader with fallback pairing flow
+- Developed MasterHandler for owner settings (.open, .close, .stats) and user onboarding (.register)
+- Implemented SQLite master registry database and Sequelize user settings
+- Created SessionManager for managing multiple concurrent user sessions and restoring active sessions on boot
+- Built UserHandler for private sessions and custom prefix support
+- Created ExpiryChecker for background subscription expiration monitoring and warning warnings
+- Implemented recursive PluginLoader and created first 4 utility plugins (ping, runtime, help, menu)
+- Built Hostinger VPS PM2 ecosystem configs and DEPLOY.md guidelines
+- Pushed all progress after every step to the GitHub repository using the `e-git` CLI.
 
 ## Phases Completed
-(none yet)
+- [x] Phase 1: Project Skeleton
+- [x] Phase 2: Nancy Core Session
+- [x] Phase 3: Master Message Handler + Open/Close Mode
+- [x] Phase 4: User Registry + Registration System
+- [x] Phase 5: Session Manager + Pairing
+- [x] Phase 6: Per-User Message Handler + Expiry
+- [x] Phase 7: First Plugins (menu, ping, help, runtime)
+- [x] Phase 8: Hostinger VPS Deploy
 
 ## Active User Approvals Pending
-(none yet — plugin additions will be logged here)
+(All first-stage plugins approved and installed)
