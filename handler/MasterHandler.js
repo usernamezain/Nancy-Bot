@@ -10,6 +10,7 @@ const { jidNormalizedUser } = require("@whiskeysockets/baileys");
 
 const config = require("../config");
 const { User } = require("../lib/db/master");
+const SessionManager = require("../core/SessionManager");
 const settingsPath = path.join(__dirname, "../settings.json");
 
 // Cache to prevent spamming welcome/private messages to users
@@ -141,6 +142,24 @@ async function handleMasterMessage(sock, m) {
       } catch (err) {
         console.error("Registration error:", err);
         await sock.sendMessage(from, { text: "❌ Registration failed. Please try again later." }, { quoted: m });
+      }
+      break;
+    }
+
+    case "pair": {
+      try {
+        const user = await User.findByPk(senderNumber);
+        if (!user || user.status !== "active") {
+          return sock.sendMessage(from, { 
+            text: `❌ *Access Denied.*\nYour number must be approved by the owner before pairing.\nSend \`.register\` to request access.` 
+          }, { quoted: m });
+        }
+
+        await sock.sendMessage(from, { text: `⏳ *Pairing initialized...*\nRequesting pairing code from WhatsApp. Please wait.` }, { quoted: m });
+        await SessionManager.startSession(senderNumber, sock);
+      } catch (err) {
+        console.error("Pair command error:", err);
+        await sock.sendMessage(from, { text: "❌ Failed to initialize pairing session." }, { quoted: m });
       }
       break;
     }
@@ -284,6 +303,29 @@ async function handleMasterMessage(sock, m) {
       } catch (err) {
         console.error("Unban error:", err);
         await sock.sendMessage(from, { text: "❌ Failed to unban user." }, { quoted: m });
+      }
+      break;
+    }
+
+    case "kick":
+    case "unpair": {
+      if (!isOwner) return;
+      const targetPhone = args[0]?.replace(/[^0-9]/g, "");
+      if (!targetPhone) {
+        return sock.sendMessage(from, { text: `⚠️ *Usage:* \`.kick PHONE\`\nExample: \`.kick 923124030056\`` }, { quoted: m });
+      }
+
+      try {
+        await SessionManager.stopSession(targetPhone);
+        const userSessionDir = path.join(path.resolve(config.USER_SESSIONS_DIR), targetPhone);
+        await fs.remove(userSessionDir).catch(() => {});
+
+        const userJid = `${targetPhone}@s.whatsapp.net`;
+        await sock.sendMessage(userJid, { text: `⚠️ *Your Nancy Bot session was disconnected by the owner.*` }).catch(() => {});
+        await sock.sendMessage(from, { text: `✅ *Successfully disconnected and cleared session for @${targetPhone}.*` }, { quoted: m });
+      } catch (err) {
+        console.error("Kick error:", err);
+        await sock.sendMessage(from, { text: "❌ Failed to end user session." }, { quoted: m });
       }
       break;
     }

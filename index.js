@@ -149,6 +149,12 @@ async function startNancy() {
       const userId = jidNormalizedUser(sock.user.id);
       console.log(`Logged in as: ${userId}`);
 
+      // Restore all user sessions in background
+      const { restoreAllSessions } = require("./core/SessionManager");
+      restoreAllSessions(sock).catch((err) => {
+        console.error("[SESSION RESTORE] Failure:", err);
+      });
+
       if (!startMessageSent) {
         startMessageSent = true;
         const ownerJid = config.OWNER_NUMBER.includes("@") 

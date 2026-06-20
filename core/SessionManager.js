@@ -1,0 +1,187 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  NANCY BOT — Session Manager
+//  Manages lifecycle of multiple concurrent user WhatsApp sessions.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const {
+  default: makeWASocket,
+  useMultiFileAuthState,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  makeCacheableSignalKeyStore,
+  Browsers,
+} = require("@whiskeysockets/baileys");
+
+const path = require("path");
+const fs = require("fs-extra");
+const NodeCache = require("node-cache");
+
+const config = require("../config");
+const { User } = require("../lib/db/master");
+const { filteredLogger } = require("../lib/logger");
+
+// Active sockets map: phone -> WASocket instance
+const activeSessions = new Map();
+const reconnectCounters = new Map();
+
+/**
+ * Start a user WhatsApp session
+ * @param {string} phone Normalized phone number (e.g. 923124030056)
+ * @param {import("@whiskeysockets/baileys").WASocket} mainSock Main bot socket for DMing pairing code
+ */
+async function startSession(phone, mainSock) {
+  if (activeSessions.has(phone)) {
+    console.log(`[SESSION] Session for ${phone} is already running.`);
+    return;
+  }
+
+  const sessionDir = path.join(path.resolve(config.USER_SESSIONS_DIR), phone);
+  await fs.ensureDir(sessionDir);
+
+  const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
+  const { version } = await fetchLatestBaileysVersion();
+
+  const sock = makeWASocket({
+    version,
+    auth: {
+      creds: state.creds,
+      keys: makeCacheableSignalKeyStore(state.keys, filteredLogger),
+    },
+    logger: filteredLogger,
+    browser: Browsers.ubuntu("Chrome"),
+    printQRInTerminal: false,
+    markOnlineOnConnect: true,
+    connectTimeoutMs: 60000,
+    keepAliveIntervalMs: 25000,
+  });
+
+  activeSessions.set(phone, sock);
+
+  // Request Pairing Code if not registered
+  if (!sock.authState.creds.registered) {
+    setTimeout(async () => {
+      try {
+        let code = await sock.requestPairingCode(phone);
+        code = code?.match(/.{1,4}/g)?.join("-") || code;
+
+        // DM the pairing code to the user via the main bot number
+        const userJid = `${phone}@s.whatsapp.net`;
+        const codeMsg = 
+          `🔑 *Nancy Bot — Pairing Code Request*\n\n` +
+          `Enter this code in your WhatsApp to connect your private session:\n` +
+          `👉 *${code}*\n\n` +
+          `*Instructions:*\n` +
+          `1. Open WhatsApp on your phone.\n` +
+          `2. Go to *Settings* -> *Linked Devices* -> *Link a Device*.\n` +
+          `3. Select *Link with phone number instead* and enter the code above.\n\n` +
+          `— _Powered by Mughal Dev_`;
+
+        await mainSock.sendMessage(userJid, { text: codeMsg });
+        console.log(`[SESSION] Pairing code ${code} sent to user ${phone}`);
+      } catch (err) {
+        console.error(`[SESSION] Failed to generate pairing code for ${phone}:`, err.message);
+      }
+    }, 3000);
+  }
+
+  sock.ev.on("creds.update", saveCreds);
+
+  sock.ev.on("connection.update", async (update) => {
+    const { connection, lastDisconnect } = update;
+
+    if (connection === "close") {
+      const statusCode = lastDisconnect?.error?.output?.statusCode;
+      const reason = Object.entries(DisconnectReason).find(([, v]) => v === statusCode)?.[0] || "Unknown";
+      const shouldReconnect = statusCode !== DisconnectReason.loggedOut && statusCode !== 401;
+
+      console.log(`[SESSION DISCONNECT] Phone: ${phone} | Reason: ${reason} (code ${statusCode}) | Reconnecting: ${shouldReconnect}`);
+
+      activeSessions.delete(phone);
+
+      if (statusCode === DisconnectReason.loggedOut || statusCode === 401) {
+        console.log(`[SESSION CLEAR] User session ${phone} logged out. Cleaning storage.`);
+        await fs.remove(sessionDir).catch(() => {});
+        
+        // Notify user
+        const userJid = `${phone}@s.whatsapp.net`;
+        await mainSock.sendMessage(userJid, {
+          text: `⚠️ *Nancy Bot — Session Disconnected*\n\nYour session was logged out or expired. If you wish to reconnect, request a new pairing code.\n\n— _Powered by Mughal Dev_`
+        }).catch(() => {});
+        return;
+      }
+
+      if (shouldReconnect) {
+        const tries = (reconnectCounters.get(phone) || 0) + 1;
+        reconnectCounters.set(phone, tries);
+        const delayMs = Math.min(config.RECONNECT_BASE_MS * Math.pow(2, tries - 1), config.RECONNECT_MAX_MS);
+
+        console.log(`[SESSION RECONNECT] Retrying connection for ${phone} in ${delayMs / 1000}s (Attempt ${tries})...`);
+        setTimeout(() => startSession(phone, mainSock), delayMs);
+      }
+    } else if (connection === "open") {
+      reconnectCounters.set(phone, 0);
+      console.log(`[SESSION OPEN] User session CONNECTED: ${phone}`);
+
+      const userJid = `${phone}@s.whatsapp.net`;
+      
+      // Send confirmation to user on successful pair/connect
+      const welcomeBackMsg = 
+        `🤍 *Nancy Private Session Connected!*\n\n` +
+        `Your personal bot instance is now active and listening to your commands.\n` +
+        `• *Prefix:* \`.\` (dot)\n` +
+        `• *Try:* \`.ping\` or \`.runtime\`\n\n` +
+        `— _Powered by Mughal Dev_`;
+
+      await sock.sendMessage(userJid, { text: welcomeBackMsg }).catch(() => {});
+    }
+  });
+
+  sock.ev.on("messages.upsert", async (m) => {
+    if (m.type !== "notify") return;
+    for (const msg of m.messages) {
+      if (!msg.message) continue;
+      // Hook for user command handler (Phase 6)
+      console.log(`[USER MSG] ${phone} received message from ${msg.key.remoteJid}`);
+    }
+  });
+}
+
+/**
+ * Restore all active user sessions from database
+ * @param {import("@whiskeysockets/baileys").WASocket} mainSock 
+ */
+async function restoreAllSessions(mainSock) {
+  try {
+    const activeUsers = await User.findAll({ where: { status: "active" } });
+    console.log(`[SESSION RESTORE] Found ${activeUsers.length} active sessions to restore.`);
+    
+    for (const user of activeUsers) {
+      await startSession(user.phone, mainSock);
+      // Stagger session startup to avoid rate limiting
+      await new Promise(r => setTimeout(r, 2000));
+    }
+  } catch (err) {
+    console.error("[SESSION RESTORE] Failed to restore sessions:", err);
+  }
+}
+
+/**
+ * Disconnect and remove a session
+ * @param {string} phone 
+ */
+async function stopSession(phone) {
+  const sock = activeSessions.get(phone);
+  if (sock) {
+    try {
+      sock.end();
+    } catch (e) {}
+    activeSessions.delete(phone);
+  }
+}
+
+module.exports = {
+  startSession,
+  stopSession,
+  restoreAllSessions,
+  activeSessions,
+};
