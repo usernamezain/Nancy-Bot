@@ -1,0 +1,34 @@
+{
+  "name": "nancy-bot",
+  "version": "1.0.0",
+  "description": "Nancy — Multi-User WhatsApp Bot | Powered by Mughal Dev",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "author": "Mughal Dev",
+  "license": "MIT",
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.18",
+    "axios": "^1.6.0",
+    "dotenv": "^17.4.2",
+    "file-type": "^16.5.4",
+    "fs-extra": "^11.3.3",
+    "node-cache": "^5.1.2",
+    "pino": "^8.15.0",
+    "sequelize": "^6.37.7",
+    "sqlite3": "^5.1.7",
+    "wa-sticker-formatter": "^4.4.4",
+    "ffmpeg-static": "^5.2.0",
+    "fluent-ffmpeg": "^2.1.3",
+    "jimp": "^1.6.1",
+    "moment-timezone": "^0.6.0",
+    "qrcode-terminal": "^0.12.0",
+    "form-data": "^4.0.1",
+    "g-i-s": "^2.1.7",
+    "wikijs": "^6.4.1",
+    "mathjs": "^14.0.0",
+    "adm-zip": "^0.5.16"
+  }
+}

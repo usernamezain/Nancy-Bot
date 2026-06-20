@@ -1,0 +1,27 @@
+# ── Node ──────────────────────────────────
+node_modules/
+npm-debug.log*
+
+# ── Environment ───────────────────────────
+.env
+
+# ── Sessions (WhatsApp auth — never commit)
+sessions/
+
+# ── Databases (user data — never commit) ──
+databases/
+
+# ── Runtime data ──────────────────────────
+data/
+
+# ── OS files ──────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Editor ────────────────────────────────
+.vscode/
+.idea/
+
+# ── Uploads / tmp ─────────────────────────
+tmp/
+uploads/
