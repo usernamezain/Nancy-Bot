@@ -330,6 +330,85 @@ async function handleMasterMessage(sock, m) {
       break;
     }
 
+    case "expiry": {
+      if (!isOwner) return;
+      const targetPhone = args[0]?.replace(/[^0-9]/g, "");
+      const days = parseInt(args[1] || "30");
+      if (!targetPhone) {
+        return sock.sendMessage(from, { text: `⚠️ *Usage:* \`.expiry PHONE DAYS\`\nExample: \`.expiry 923124030056 60\`` }, { quoted: m });
+      }
+
+      try {
+        const user = await User.findByPk(targetPhone);
+        if (!user) {
+          return sock.sendMessage(from, { text: `❌ User @${targetPhone} not found in database.` }, { quoted: m });
+        }
+
+        const newExpiry = new Date();
+        newExpiry.setDate(newExpiry.getDate() + days);
+        user.expiresAt = newExpiry;
+        user.status = "active"; // Re-activate if they were expired
+        await user.save();
+
+        // Reset expiry warning flag in their per-user DB
+        try {
+          const { getUserDb } = require("../lib/db/userDb");
+          const { UserSetting } = await getUserDb(targetPhone);
+          await UserSetting.upsert({ key: "expiry_warning_sent", value: "false" });
+        } catch (e) {
+          console.error("Warning reset error:", e.message);
+        }
+
+        const userJid = `${targetPhone}@s.whatsapp.net`;
+        await sock.sendMessage(userJid, {
+          text: `🎉 *Your Nancy Bot access has been extended!*\n\n• *New Expiration:* ${newExpiry.toLocaleDateString()} (${days} days)\n\n— _Powered by Mughal Dev_`
+        }).catch(() => {});
+
+        await sock.sendMessage(from, { text: `✅ *Extended expiry for @${targetPhone} by ${days} days.* (Expires: ${newExpiry.toLocaleDateString()})` }, { quoted: m });
+      } catch (err) {
+        console.error("Expiry update error:", err);
+        await sock.sendMessage(from, { text: "❌ Failed to update user expiry." }, { quoted: m });
+      }
+      break;
+    }
+
+    case "broadcast": {
+      if (!isOwner) return;
+      const broadcastText = args.join(" ").trim();
+      if (!broadcastText) {
+        return sock.sendMessage(from, { text: "⚠️ Please specify a message to broadcast." }, { quoted: m });
+      }
+
+      try {
+        const activeUsers = await User.findAll({ where: { status: "active" } });
+        if (activeUsers.length === 0) {
+          return sock.sendMessage(from, { text: "⚠️ No active users found to broadcast to." }, { quoted: m });
+        }
+
+        await sock.sendMessage(from, { text: `⏳ Sending broadcast to ${activeUsers.length} active users...` }, { quoted: m });
+
+        let successCount = 0;
+        for (const user of activeUsers) {
+          const userJid = `${user.phone}@s.whatsapp.net`;
+          try {
+            await sock.sendMessage(userJid, {
+              text: `📢 *Nancy Bot Broadcast Message*\n\n${broadcastText}\n\n— _Powered by Mughal Dev_`
+            });
+            successCount++;
+          } catch (e) {
+            console.error(`Broadcast failed for ${user.phone}:`, e.message);
+          }
+          await new Promise(r => setTimeout(r, 500)); // Stagger send to prevent spam rate limit
+        }
+
+        await sock.sendMessage(from, { text: `✅ *Broadcast completed.* Successfully sent to ${successCount}/${activeUsers.length} users.` }, { quoted: m });
+      } catch (err) {
+        console.error("Broadcast error:", err);
+        await sock.sendMessage(from, { text: "❌ Failed to complete broadcast." }, { quoted: m });
+      }
+      break;
+    }
+
     case "users": {
       if (!isOwner) return;
       try {

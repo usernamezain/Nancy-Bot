@@ -140,8 +140,10 @@ async function startSession(phone, mainSock) {
     if (m.type !== "notify") return;
     for (const msg of m.messages) {
       if (!msg.message) continue;
-      // Hook for user command handler (Phase 6)
-      console.log(`[USER MSG] ${phone} received message from ${msg.key.remoteJid}`);
+      const { handleUserMessage } = require("../handler/UserHandler");
+      await handleUserMessage(sock, msg, phone).catch((err) => {
+        console.error(`[USER HANDLER ERROR] Phone: ${phone} |`, err);
+      });
     }
   });
 }

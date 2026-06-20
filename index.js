@@ -155,6 +155,10 @@ async function startNancy() {
         console.error("[SESSION RESTORE] Failure:", err);
       });
 
+      // Start background expiry checker
+      const { startExpiryChecker } = require("./lib/expiryChecker");
+      startExpiryChecker(sock);
+
       if (!startMessageSent) {
         startMessageSent = true;
         const ownerJid = config.OWNER_NUMBER.includes("@") 
