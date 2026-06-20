@@ -59,6 +59,9 @@ async function startNancy() {
 
   await initDatabase();
 
+  const { loadAllPlugins } = require("./core/PluginLoader");
+  await loadAllPlugins();
+
   const sessionDir = path.resolve(config.NANCY_SESSION_DIR);
   await fs.ensureDir(sessionDir);
 

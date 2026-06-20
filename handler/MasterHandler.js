@@ -11,6 +11,8 @@ const { jidNormalizedUser } = require("@whiskeysockets/baileys");
 const config = require("../config");
 const { User } = require("../lib/db/master");
 const SessionManager = require("../core/SessionManager");
+const { plugins } = require("../core/PluginLoader");
+const { normalizeMessage } = require("../lib/utils");
 const settingsPath = path.join(__dirname, "../settings.json");
 
 // Cache to prevent spamming welcome/private messages to users
@@ -96,6 +98,29 @@ async function handleMasterMessage(sock, m) {
   }
 
   if (!isCommand) return;
+
+  // Check if dynamic plugin exists
+  const plugin = plugins.get(command);
+  if (plugin) {
+    // Guards
+    if (plugin.ownerOnly && !isOwner) {
+      return sock.sendMessage(from, { text: "❌ This command is restricted to the owner only." }, { quoted: m });
+    }
+    if (plugin.groupOnly && !isGroup) {
+      return sock.sendMessage(from, { text: "❌ This command can only be used in group chats." }, { quoted: m });
+    }
+    if (plugin.privateOnly && isGroup) {
+      return sock.sendMessage(from, { text: "❌ This command can only be used in private chats." }, { quoted: m });
+    }
+
+    const msg = normalizeMessage(m);
+    try {
+      await plugin.execute(sock, msg, args, config, null, settings);
+    } catch (err) {
+      console.error(`[PLUGINS] Error executing ${plugin.name}:`, err);
+    }
+    return;
+  }
 
   // Route Commands
   switch (command) {

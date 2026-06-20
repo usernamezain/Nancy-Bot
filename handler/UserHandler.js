@@ -4,10 +4,13 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 const { jidNormalizedUser } = require("@whiskeysockets/baileys");
+const path = require("path");
 
 const config = require("../config");
 const { getUserDb } = require("../lib/db/userDb");
 const { User } = require("../lib/db/master");
+const { plugins } = require("../core/PluginLoader");
+const { normalizeMessage } = require("../lib/utils");
 
 /**
  * Handle incoming message on a user's private session
@@ -63,6 +66,33 @@ async function handleUserMessage(sock, m, userPhone) {
 
   // Owner guard checks if this session belongs to the owner or if command sender is owner
   const isOwner = jidNormalizedUser(sock.user.id) === jidNormalizedUser(ownerJid);
+
+  // Check if dynamic plugin exists
+  const plugin = plugins.get(command);
+  if (plugin) {
+    // Guards
+    if (plugin.ownerOnly && !isOwner) {
+      return; // restricted to owner
+    }
+    if (plugin.groupOnly && !isGroup) {
+      return sock.sendMessage(from, { text: "❌ This command can only be used in group chats." }, { quoted: m });
+    }
+    if (plugin.privateOnly && isGroup) {
+      return sock.sendMessage(from, { text: "❌ This command can only be used in private chats." }, { quoted: m });
+    }
+
+    const msg = normalizeMessage(m);
+    const db = await getUserDb(userPhone);
+    const fs = require("fs-extra");
+    const settings = await fs.readJson(path.join(__dirname, "../settings.json")).catch(() => ({}));
+
+    try {
+      await plugin.execute(sock, msg, args, config, db, settings);
+    } catch (err) {
+      console.error(`[PLUGINS] User session execute error: ${plugin.name}:`, err);
+    }
+    return;
+  }
 
   switch (command) {
     case "ping": {
