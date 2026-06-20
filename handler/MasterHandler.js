@@ -9,6 +9,7 @@ const NodeCache = require("node-cache");
 const { jidNormalizedUser } = require("@whiskeysockets/baileys");
 
 const config = require("../config");
+const { User } = require("../lib/db/master");
 const settingsPath = path.join(__dirname, "../settings.json");
 
 // Cache to prevent spamming welcome/private messages to users
@@ -30,7 +31,7 @@ async function handleMasterMessage(sock, m) {
   const from = m.key.remoteJid;
   const isGroup = from.endsWith("@g.us");
 
-  // Only handle DMs for now (or ignore group messages to prevent loop/spam)
+  // Only handle DMs for now (ignore group messages on Nancy main)
   if (isGroup) return;
 
   const sender = from;
@@ -60,15 +61,21 @@ async function handleMasterMessage(sock, m) {
   const prefix = config.PREFIX;
   const isCommand = body.startsWith(prefix);
 
+  const args = isCommand ? body.slice(prefix.length).trim().split(/ +/) : [];
+  const command = isCommand ? args.shift().toLowerCase() : "";
+
+  const isRegisterCommand = isCommand && command === "register";
+
   // 🔒 Private mode check
-  if (!settings.open_mode && !isOwner) {
-    // If not owner and bot is private, ignore or send greeting once
+  if (!settings.open_mode && !isOwner && !isRegisterCommand) {
+    // If not owner, bot is private, and not trying to register, show notice once
     if (!greetedUsers.has(sender)) {
       greetedUsers.set(sender, true);
       const privateMsg = 
         `🤍 *Nancy Bot — Private Service*\n\n` +
         `Hello! Nancy is currently set to *private mode* by the owner.\n` +
         `Only approved users can access this bot.\n\n` +
+        `👉 Send \`.register\` to submit an access request to the owner.\n\n` +
         `— _Powered by Mughal Dev_`;
       await sock.sendMessage(from, { text: privateMsg }).catch(() => {});
     }
@@ -89,11 +96,55 @@ async function handleMasterMessage(sock, m) {
 
   if (!isCommand) return;
 
-  const args = body.slice(prefix.length).trim().split(/ +/);
-  const command = args.shift().toLowerCase();
-
   // Route Commands
   switch (command) {
+    // 👤 USER REGISTRATION
+    case "register": {
+      try {
+        const existingUser = await User.findByPk(senderNumber);
+        if (existingUser) {
+          if (existingUser.status === "pending") {
+            await sock.sendMessage(from, { text: `⏳ *Your registration request is already pending owner approval.*` }, { quoted: m });
+          } else if (existingUser.status === "active") {
+            await sock.sendMessage(from, { text: `✅ *You are already approved!*\nUse \`.pair\` to start your session.` }, { quoted: m });
+          } else if (existingUser.status === "banned") {
+            await sock.sendMessage(from, { text: `🚫 *You are banned from using Nancy Bot.*` }, { quoted: m });
+          } else if (existingUser.status === "rejected") {
+            await sock.sendMessage(from, { text: `❌ *Your access request was rejected by the owner.*` }, { quoted: m });
+          }
+          return;
+        }
+
+        // Save pending request to DB
+        await User.create({
+          phone: senderNumber,
+          status: "pending",
+        });
+
+        // Notify Owner
+        const ownerMsg = 
+          `👤 *New User Registration Request*\n\n` +
+          `• *Phone:* @${senderNumber}\n` +
+          `• *Time:* ${new Date().toLocaleString()}\n\n` +
+          `Type \`.approve ${senderNumber}\` to approve.\n` +
+          `Type \`.reject ${senderNumber}\` to reject.`;
+        await sock.sendMessage(ownerJid, { text: ownerMsg, mentions: [sender] });
+
+        // Notify User
+        const userMsg = 
+          `📝 *Registration request submitted successfully!*\n\n` +
+          `Your request has been forwarded to the owner.\n` +
+          `You will receive a notification here once approved.\n\n` +
+          `— _Powered by Mughal Dev_`;
+        await sock.sendMessage(from, { text: userMsg }, { quoted: m });
+
+      } catch (err) {
+        console.error("Registration error:", err);
+        await sock.sendMessage(from, { text: "❌ Registration failed. Please try again later." }, { quoted: m });
+      }
+      break;
+    }
+
     // 👑 OWNER COMMANDS
     case "open":
       if (!isOwner) return;
@@ -113,20 +164,192 @@ async function handleMasterMessage(sock, m) {
       }, { quoted: m });
       break;
 
-    case "stats":
+    case "approve": {
       if (!isOwner) return;
-      const statsText = 
-        `📊 *Nancy Bot Statistics*\n\n` +
-        `• *System Mode:* ${settings.open_mode ? "🔓 Public" : "🔒 Private"}\n` +
-        `• *Main Session:* Connected\n` +
-        `• *Uptime:* ${formatUptime(process.uptime())}\n` +
-        `• *Memory Usage:* ${(process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2)} MB\n\n` +
-        `— _Powered by Mughal Dev_`;
-      await sock.sendMessage(from, { text: statsText }, { quoted: m });
-      break;
+      const targetPhone = args[0]?.replace(/[^0-9]/g, "");
+      if (!targetPhone) {
+        return sock.sendMessage(from, { text: `⚠️ *Usage:* \`.approve PHONE\`\nExample: \`.approve 923124030056\`` }, { quoted: m });
+      }
 
-    // ⚡ PUBLIC COMMANDS (available to owner + everyone in public mode)
-    case "ping":
+      try {
+        let user = await User.findByPk(targetPhone);
+        const expiresAt = new Date();
+        expiresAt.setDate(expiresAt.getDate() + (settings.default_expiry_days || 30));
+
+        if (!user) {
+          user = await User.create({
+            phone: targetPhone,
+            status: "active",
+            approvedAt: new Date(),
+            expiresAt,
+          });
+        } else {
+          user.status = "active";
+          user.approvedAt = new Date();
+          user.expiresAt = expiresAt;
+          await user.save();
+        }
+
+        const userJid = `${targetPhone}@s.whatsapp.net`;
+        const approvalMsg = 
+          `🎉 *Your Nancy Bot Access has been APPROVED!*\n\n` +
+          `• *Expires At:* ${expiresAt.toLocaleDateString()} (30 days)\n` +
+          `• *Access Type:* Free (Pairing Allowed)\n\n` +
+          `Type \`.pair\` to request your pairing code and start your private session!\n\n` +
+          `— _Powered by Mughal Dev_`;
+        await sock.sendMessage(userJid, { text: approvalMsg }).catch(() => {});
+
+        await sock.sendMessage(from, { text: `✅ *Approved @${targetPhone} successfully for 30 days.*`, mentions: [userJid] }, { quoted: m });
+      } catch (err) {
+        console.error("Approve error:", err);
+        await sock.sendMessage(from, { text: "❌ Failed to approve user." }, { quoted: m });
+      }
+      break;
+    }
+
+    case "reject": {
+      if (!isOwner) return;
+      const targetPhone = args[0]?.replace(/[^0-9]/g, "");
+      if (!targetPhone) {
+        return sock.sendMessage(from, { text: `⚠️ *Usage:* \`.reject PHONE\`\nExample: \`.reject 923124030056\`` }, { quoted: m });
+      }
+
+      try {
+        const user = await User.findByPk(targetPhone);
+        if (!user) {
+          return sock.sendMessage(from, { text: `❌ User @${targetPhone} not found in database.` }, { quoted: m });
+        }
+
+        user.status = "rejected";
+        await user.save();
+
+        const userJid = `${targetPhone}@s.whatsapp.net`;
+        await sock.sendMessage(userJid, { text: `❌ *Your access request to Nancy Bot was rejected by the owner.*` }).catch(() => {});
+
+        await sock.sendMessage(from, { text: `❌ *Rejected @${targetPhone}.*` }, { quoted: m });
+      } catch (err) {
+        console.error("Reject error:", err);
+        await sock.sendMessage(from, { text: "❌ Failed to reject user." }, { quoted: m });
+      }
+      break;
+    }
+
+    case "ban": {
+      if (!isOwner) return;
+      const targetPhone = args[0]?.replace(/[^0-9]/g, "");
+      if (!targetPhone) {
+        return sock.sendMessage(from, { text: `⚠️ *Usage:* \`.ban PHONE\`\nExample: \`.ban 923124030056\`` }, { quoted: m });
+      }
+
+      try {
+        let user = await User.findByPk(targetPhone);
+        if (!user) {
+          user = await User.create({ phone: targetPhone, status: "banned" });
+        } else {
+          user.status = "banned";
+          await user.save();
+        }
+
+        const userJid = `${targetPhone}@s.whatsapp.net`;
+        await sock.sendMessage(userJid, { text: `🚫 *You have been banned from using Nancy Bot.*` }).catch(() => {});
+
+        await sock.sendMessage(from, { text: `🚫 *Banned @${targetPhone} and locked registry.*` }, { quoted: m });
+      } catch (err) {
+        console.error("Ban error:", err);
+        await sock.sendMessage(from, { text: "❌ Failed to ban user." }, { quoted: m });
+      }
+      break;
+    }
+
+    case "unban": {
+      if (!isOwner) return;
+      const targetPhone = args[0]?.replace(/[^0-9]/g, "");
+      if (!targetPhone) {
+        return sock.sendMessage(from, { text: `⚠️ *Usage:* \`.unban PHONE\`\nExample: \`.unban 923124030056\`` }, { quoted: m });
+      }
+
+      try {
+        const user = await User.findByPk(targetPhone);
+        if (!user) {
+          return sock.sendMessage(from, { text: `❌ User @${targetPhone} not found in database.` }, { quoted: m });
+        }
+
+        user.status = "active";
+        await user.save();
+
+        const userJid = `${targetPhone}@s.whatsapp.net`;
+        await sock.sendMessage(userJid, { text: `✅ *Your ban has been lifted. You can now use Nancy Bot again.*` }).catch(() => {});
+
+        await sock.sendMessage(from, { text: `✅ *Unbanned @${targetPhone}.*` }, { quoted: m });
+      } catch (err) {
+        console.error("Unban error:", err);
+        await sock.sendMessage(from, { text: "❌ Failed to unban user." }, { quoted: m });
+      }
+      break;
+    }
+
+    case "users": {
+      if (!isOwner) return;
+      try {
+        const users = await User.findAll({ order: [["registeredAt", "DESC"]] });
+        if (users.length === 0) {
+          return sock.sendMessage(from, { text: "📋 *Nancy Bot User Registry is empty.*" }, { quoted: m });
+        }
+
+        let userListText = `📋 *Nancy Bot Registered Users (${users.length})*\n\n`;
+        const emojiMap = { pending: "⏳", active: "✅", rejected: "❌", banned: "🚫" };
+
+        users.forEach((u, i) => {
+          userListText += `${i + 1}. @${u.phone}\n`;
+          userListText += `   • *Status:* ${emojiMap[u.status] || "❓"} ${u.status.toUpperCase()}\n`;
+          userListText += `   • *Access:* ${u.accessType.toUpperCase()}\n`;
+          if (u.expiresAt) {
+            userListText += `   • *Expires:* ${new Date(u.expiresAt).toLocaleDateString()}\n`;
+          }
+          userListText += `\n`;
+        });
+
+        await sock.sendMessage(from, {
+          text: userListText.trim(),
+          mentions: users.map(u => `${u.phone}@s.whatsapp.net`)
+        }, { quoted: m });
+      } catch (err) {
+        console.error("Users list query failure:", err);
+        await sock.sendMessage(from, { text: "❌ Failed to retrieve user list." }, { quoted: m });
+      }
+      break;
+    }
+
+    case "stats": {
+      if (!isOwner) return;
+      try {
+        const total = await User.count();
+        const active = await User.count({ where: { status: "active" } });
+        const pending = await User.count({ where: { status: "pending" } });
+        const banned = await User.count({ where: { status: "banned" } });
+
+        const statsText = 
+          `📊 *Nancy Bot Statistics*\n\n` +
+          `• *System Mode:* ${settings.open_mode ? "🔓 Public" : "🔒 Private"}\n` +
+          `• *Main Session:* Connected\n` +
+          `• *Total Users:* ${total}\n` +
+          `• *Active Sessions:* ${active}\n` +
+          `• *Pending Approval:* ${pending}\n` +
+          `• *Banned Users:* ${banned}\n` +
+          `• *Uptime:* ${formatUptime(process.uptime())}\n` +
+          `• *Memory:* ${(process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2)} MB\n\n` +
+          `— _Powered by Mughal Dev_`;
+
+        await sock.sendMessage(from, { text: statsText }, { quoted: m });
+      } catch (err) {
+        console.error("Stats compilation failure:", err);
+        await sock.sendMessage(from, { text: "❌ Failed to compile statistics." }, { quoted: m });
+      }
+      break;
+    }
+
+    // ⚡ PUBLIC COMMANDS
+    case "ping": {
       const start = Date.now();
       const pingMsg = await sock.sendMessage(from, { text: "⚡ Pinging Nancy..." }, { quoted: m });
       const latency = Date.now() - start;
@@ -134,6 +357,7 @@ async function handleMasterMessage(sock, m) {
         text: `🚀 *Pong! Nancy Latency:* \`${latency}ms\``
       }, { quoted: pingMsg || m });
       break;
+    }
 
     case "runtime":
       await sock.sendMessage(from, {
@@ -142,7 +366,6 @@ async function handleMasterMessage(sock, m) {
       break;
 
     default:
-      // Unknown command or unhandled command
       break;
   }
 }

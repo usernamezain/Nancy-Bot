@@ -32,6 +32,7 @@ const { setupNoiseFilter } = require("./lib/noiseFilter");
 setupNoiseFilter();
 
 const { handleMasterMessage } = require("./handler/MasterHandler");
+const { initDatabase } = require("./lib/db/master");
 
 
 // Message retry cache
@@ -55,6 +56,8 @@ async function startNancy() {
   console.clear();
   console.log("\x1b[30m\x1b[47m%s\x1b[0m", ` 🤍 NANCY BOT — v1.0.0 | Powered by ${config.POWERED_BY} `);
   console.log("\x1b[90m%s\x1b[0m", "Initializing WhatsApp socket connection...");
+
+  await initDatabase();
 
   const sessionDir = path.resolve(config.NANCY_SESSION_DIR);
   await fs.ensureDir(sessionDir);
