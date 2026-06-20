@@ -13,12 +13,12 @@ Start Nancy's own session, connect to WhatsApp via pairing code, persist auth st
 - [x] Create `index.js` to bootstrap Nancy's own connection
 - [x] Implement pairing code readline flow with fallback to `config.BOT_NUMBER`
 - [x] Implement connection.update handler with exponential backoff reconnect logic
-- [ ] Send startup message to owner on successful connection
-- [ ] Test the bot connection to ensure it works and saves session
+- [x] Send startup message to owner on successful connection
+- [x] Test the bot connection to ensure it works and saves session
 
 ## Output Files
 - `lib/noiseFilter.js` (Done)
 - `lib/logger.js` (Done)
-- `index.js`
+- `index.js` (Done)
 
-## Status: IN PROGRESS
+## Status: COMPLETE
