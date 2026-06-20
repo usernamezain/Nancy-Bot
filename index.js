@@ -31,6 +31,9 @@ const { setupNoiseFilter } = require("./lib/noiseFilter");
 // Suppress libsignal noise
 setupNoiseFilter();
 
+const { handleMasterMessage } = require("./handler/MasterHandler");
+
+
 // Message retry cache
 const msgRetryCounterCache = new NodeCache();
 
@@ -168,9 +171,9 @@ async function startNancy() {
   sock.ev.on("messages.upsert", async (m) => {
     if (m.type !== "notify") return;
     for (const msg of m.messages) {
-      if (!msg.message) continue;
-      // Step 2 basic debug log of incoming messages
-      console.log(`\x1b[90m[MSG]\x1b[0m Message received on Nancy main session from ${msg.key.remoteJid}`);
+      await handleMasterMessage(sock, msg).catch((err) => {
+        console.error("\x1b[31m[ERROR]\x1b[0m Error in master message handler:", err);
+      });
     }
   });
 }
