@@ -1,0 +1,203 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  NANCY BOT — Index (Bootloader)
+//  Main entry point. Bootstraps Nancy's WhatsApp session and handles lifecycle.
+// ─────────────────────────────────────────────────────────────────────────────
+
+require("dotenv").config();
+
+// Override ISP DNS blocking — use Google + Cloudflare public DNS
+const dns = require("dns");
+dns.setServers(["8.8.8.8", "1.1.1.1", "8.8.4.4"]);
+
+const {
+  default: makeWASocket,
+  useMultiFileAuthState,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  makeCacheableSignalKeyStore,
+  Browsers,
+  jidNormalizedUser,
+} = require("@whiskeysockets/baileys");
+
+const path = require("path");
+const fs = require("fs-extra");
+const readline = require("readline");
+const NodeCache = require("node-cache");
+
+const config = require("./config");
+const { filteredLogger } = require("./lib/logger");
+const { setupNoiseFilter } = require("./lib/noiseFilter");
+
+// Suppress libsignal noise
+setupNoiseFilter();
+
+// Message retry cache
+const msgRetryCounterCache = new NodeCache();
+
+// CLI Readline Interface
+const rl = readline.createInterface({
+  input: process.stdin,
+  output: process.stdout,
+});
+const question = (text) => new Promise((resolve) => rl.question(text, resolve));
+
+let isStarting = false;
+let startMessageSent = false;
+let reconnectTries = 0;
+
+async function startNancy() {
+  if (isStarting) return;
+  isStarting = true;
+
+  console.clear();
+  console.log("\x1b[30m\x1b[47m%s\x1b[0m", ` 🤍 NANCY BOT — v1.0.0 | Powered by ${config.POWERED_BY} `);
+  console.log("\x1b[90m%s\x1b[0m", "Initializing WhatsApp socket connection...");
+
+  const sessionDir = path.resolve(config.NANCY_SESSION_DIR);
+  await fs.ensureDir(sessionDir);
+
+  const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
+  const { version, isLatest } = await fetchLatestBaileysVersion();
+  console.log(`Using Baileys v${version.join(".")} (Latest: ${isLatest})`);
+
+  const sock = makeWASocket({
+    version,
+    auth: {
+      creds: state.creds,
+      keys: makeCacheableSignalKeyStore(state.keys, filteredLogger),
+    },
+    logger: filteredLogger,
+    browser: Browsers.ubuntu("Chrome"),
+    printQRInTerminal: false,
+    msgRetryCounterCache,
+    markOnlineOnConnect: true,
+    retryRequestDelayMs: 2000,
+    maxMsgRetryCount: 3,
+    fireInitQueries: true,
+    connectTimeoutMs: 60000,
+    keepAliveIntervalMs: 25000,
+  });
+
+  isStarting = false;
+
+  // Handle Pairing Code Flow
+  if (!sock.authState.creds.registered) {
+    console.log("\x1b[33m%s\x1b[0m", "\n--- Pairing Code Verification ---");
+    let phoneNumber = await question(
+      `Enter Nancy's phone number with country code [Default: ${config.BOT_NUMBER}]: `
+    );
+    phoneNumber = phoneNumber.trim() || config.BOT_NUMBER;
+    const cleanedNumber = phoneNumber.replace(/[^0-9]/g, "");
+
+    if (cleanedNumber.length < 10) {
+      console.error("\x1b[31m[ERROR]\x1b[0m Invalid phone number format.");
+      process.exit(1);
+    }
+
+    console.log("\x1b[90m%s\x1b[0m", "Requesting pairing code from WhatsApp servers...");
+    setTimeout(async () => {
+      try {
+        let code = await sock.requestPairingCode(cleanedNumber);
+        code = code?.match(/.{1,4}/g)?.join("-") || code;
+        console.log("\n────────────────────────────────────────");
+        console.log(`🔑 Your Nancy Bot Pairing Code: \x1b[1m\x1b[32m${code}\x1b[0m`);
+        console.log("────────────────────────────────────────\n");
+      } catch (err) {
+        console.error("\x1b[31m[ERROR]\x1b[0m Pairing code request failed:", err.message);
+      }
+    }, 3000);
+  }
+
+  sock.ev.on("creds.update", saveCreds);
+
+  sock.ev.on("connection.update", async (update) => {
+    const { connection, lastDisconnect } = update;
+
+    if (connection === "close") {
+      const statusCode = lastDisconnect?.error?.output?.statusCode;
+      const reason = Object.entries(DisconnectReason).find(([, v]) => v === statusCode)?.[0] || "Unknown";
+      const shouldReconnect = statusCode !== DisconnectReason.loggedOut && statusCode !== 401;
+
+      console.log(`\x1b[31m[DISCONNECT]\x1b[0m Reason: ${reason} (code ${statusCode}) | Reconnecting: ${shouldReconnect}`);
+
+      if (statusCode === DisconnectReason.loggedOut || statusCode === 401) {
+        console.log("\x1b[33m[SESSION CLEAR]\x1b[0m Session expired or logged out. Resetting main session directory...");
+        await fs.remove(sessionDir).catch(() => {});
+        process.exit(1);
+      }
+
+      if (shouldReconnect) {
+        reconnectTries++;
+        // Calculate backoff delay with limit
+        const delayMs = Math.min(
+          config.RECONNECT_BASE_MS * Math.pow(2, reconnectTries - 1),
+          config.RECONNECT_MAX_MS
+        );
+        console.log(`\x1b[90m[RECONNECT]\x1b[0m Retrying connection in ${delayMs / 1000}s (Attempt ${reconnectTries})...`);
+        setTimeout(() => startNancy(), delayMs);
+      }
+    } else if (connection === "open") {
+      reconnectTries = 0;
+      console.clear();
+      console.log("\x1b[30m\x1b[47m%s\x1b[0m", ` 🤍 NANCY BOT CONNECTED `);
+      const userId = jidNormalizedUser(sock.user.id);
+      console.log(`Logged in as: ${userId}`);
+
+      if (!startMessageSent) {
+        startMessageSent = true;
+        const ownerJid = config.OWNER_NUMBER.includes("@") 
+          ? config.OWNER_NUMBER 
+          : `${config.OWNER_NUMBER}@s.whatsapp.net`;
+
+        try {
+          await sock.sendMessage(ownerJid, {
+            text: `🤍 *Nancy Bot is Connected!*\n\n` +
+                  `• *Status:* Online\n` +
+                  `• *Session Name:* nancy_main\n` +
+                  `• *Uptime:* Just started\n\n` +
+                  `— _Powered by Mughal Dev_`
+          });
+          console.log("\x1b[32m%s\x1b[0m", "Startup notification sent to owner successfully.");
+        } catch (e) {
+          console.log("\x1b[33m%s\x1b[0m", `[WARN] Failed to send startup message: ${e.message}`);
+        }
+      }
+    }
+  });
+
+  sock.ev.on("messages.upsert", async (m) => {
+    if (m.type !== "notify") return;
+    for (const msg of m.messages) {
+      if (!msg.message) continue;
+      // Step 2 basic debug log of incoming messages
+      console.log(`\x1b[90m[MSG]\x1b[0m Message received on Nancy main session from ${msg.key.remoteJid}`);
+    }
+  });
+}
+
+// ── Global Error Handlers ────────────────────────────────────────────────────
+const TRANS_ERRORS = [
+  "Connection Closed", "Connection Terminated", "connection closed",
+  "MessageCounterError", "Key used already or never filled",
+  "connection replaced", "Timed Out", "ECONNRESET", "ENOTFOUND",
+  "socket hang up", "No sessions", "prekey bundle", "favor of incoming prekey"
+];
+
+function isTransient(err) {
+  if (!err) return false;
+  const msg = (err.message || err.toString() || "").toLowerCase();
+  return TRANS_ERRORS.some(e => msg.includes(e.toLowerCase()));
+}
+
+process.on("unhandledRejection", (reason) => {
+  if (isTransient(reason)) return;
+  console.error("\x1b[31m[ERROR]\x1b[0m Unhandled Rejection:", reason?.message || reason);
+});
+
+process.on("uncaughtException", (err) => {
+  if (isTransient(err)) return;
+  console.error("\x1b[31m[FATAL]\x1b[0m Uncaught Exception:", err.message);
+  if (err.stack) console.error(err.stack);
+});
+
+startNancy().catch((err) => console.error("Startup Failure:", err));
