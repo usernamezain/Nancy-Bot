@@ -30,10 +30,7 @@ async function handleUserMessage(sock, m, userPhone) {
   const isGroup = from.endsWith("@g.us");
   const sender = isGroup ? (m.key.participant || from) : from;
   const fromMe = m.key.fromMe;
-
-  // Only respond to commands sent by the user themselves in DMs or groups (self-bot style)
-  // Or in DM with themselves.
-  if (!fromMe) return;
+  const senderNumber = sender.split("@")[0];
 
   // Extract body
   const body =
@@ -42,6 +39,22 @@ async function handleUserMessage(sock, m, userPhone) {
     m.message.imageMessage?.caption ||
     m.message.videoMessage?.caption ||
     "";
+
+  // Load current runtime settings
+  const fs = require("fs-extra");
+  const settings = await fs.readJson(path.join(__dirname, "../settings.json")).catch(() => ({
+    open_mode: false
+  }));
+
+  // Precise Logging of Incoming Messages
+  const timeStr = new Date().toLocaleTimeString();
+  const chatName = isGroup ? `Group: ${from}` : "Private DM";
+  console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[36m[INCOMING]\x1b[0m Session: ${userPhone} | ${chatName} | Sender: @${senderNumber} | Text: "${body.replace(/\n/g, " ")}" | fromMe: ${fromMe}`);
+
+  // Access check: If private mode, only respond to messages sent by the session owner themselves
+  if (!settings.open_mode && !fromMe) {
+    return;
+  }
 
   // Load custom prefix if any from user's private database
   let prefix = config.PREFIX;
@@ -67,29 +80,33 @@ async function handleUserMessage(sock, m, userPhone) {
   // Owner guard checks if this session belongs to the owner or if command sender is owner
   const isOwner = jidNormalizedUser(sock.user.id) === jidNormalizedUser(ownerJid);
 
+  console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[32m[COMMAND]\x1b[0m Session: ${userPhone} | Executing: .${command} | Args: ${JSON.stringify(args)}`);
+
   // Check if dynamic plugin exists
   const plugin = plugins.get(command);
   if (plugin) {
     // Guards
     if (plugin.ownerOnly && !isOwner) {
+      console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD]\x1b[0m Command .${command} blocked: Owner only`);
       return; // restricted to owner
     }
     if (plugin.groupOnly && !isGroup) {
+      console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD]\x1b[0m Command .${command} blocked: Group only`);
       return sock.sendMessage(from, { text: "❌ This command can only be used in group chats." }, { quoted: m });
     }
     if (plugin.privateOnly && isGroup) {
+      console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD]\x1b[0m Command .${command} blocked: Private only`);
       return sock.sendMessage(from, { text: "❌ This command can only be used in private chats." }, { quoted: m });
     }
 
     const msg = normalizeMessage(m);
     const db = await getUserDb(userPhone);
-    const fs = require("fs-extra");
-    const settings = await fs.readJson(path.join(__dirname, "../settings.json")).catch(() => ({}));
 
     try {
       await plugin.execute(sock, msg, args, config, db, settings);
+      console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[32m[RESPONSE]\x1b[0m Command .${command} completed successfully.`);
     } catch (err) {
-      console.error(`[PLUGINS] User session execute error: ${plugin.name}:`, err);
+      console.error(`\x1b[90m[${timeStr}]\x1b[0m \x1b[31m[ERROR]\x1b[0m Command .${command} failed:`, err.message);
     }
     return;
   }

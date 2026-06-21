@@ -33,11 +33,7 @@ async function handleMasterMessage(sock, m) {
 
   const from = m.key.remoteJid;
   const isGroup = from.endsWith("@g.us");
-
-  // Only handle DMs for now (ignore group messages on Nancy main)
-  if (isGroup) return;
-
-  const sender = from;
+  const sender = isGroup ? (m.key.participant || from) : from;
   const fromMe = m.key.fromMe;
   const senderNumber = sender.split("@")[0];
 
@@ -61,6 +57,11 @@ async function handleMasterMessage(sock, m) {
     default_expiry_days: 30
   }));
 
+  // Precise Logging of Incoming Messages
+  const timeStr = new Date().toLocaleTimeString();
+  const chatName = isGroup ? `Group: ${from}` : "Private DM";
+  console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[35m[INCOMING MAIN]\x1b[0m ${chatName} | Sender: @${senderNumber} | Text: "${body.replace(/\n/g, " ")}" | fromMe: ${fromMe}`);
+
   const prefix = config.PREFIX;
   const isCommand = body.startsWith(prefix);
 
@@ -71,8 +72,8 @@ async function handleMasterMessage(sock, m) {
 
   // 🔒 Private mode check
   if (!settings.open_mode && !isOwner && !isRegisterCommand) {
-    // If not owner, bot is private, and not trying to register, show notice once
-    if (!greetedUsers.has(sender)) {
+    // If not owner, bot is private. We only greet in DM (avoid group spam).
+    if (!isGroup && !greetedUsers.has(sender)) {
       greetedUsers.set(sender, true);
       const privateMsg = 
         `🤍 *Nancy Bot — Private Service*\n\n` +
@@ -87,7 +88,7 @@ async function handleMasterMessage(sock, m) {
 
   // 🔓 Public mode greeting check for new users
   if (settings.open_mode && !isOwner && !isCommand) {
-    if (!greetedUsers.has(sender)) {
+    if (!isGroup && !greetedUsers.has(sender)) {
       greetedUsers.set(sender, true);
       const welcomeMsg = config.WELCOME_MESSAGE || 
         `🤍 *Hey! I'm Nancy.*\n` +
@@ -99,25 +100,31 @@ async function handleMasterMessage(sock, m) {
 
   if (!isCommand) return;
 
+  console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[35m[COMMAND MAIN]\x1b[0m Executing: .${command} | Args: ${JSON.stringify(args)}`);
+
   // Check if dynamic plugin exists
   const plugin = plugins.get(command);
   if (plugin) {
     // Guards
     if (plugin.ownerOnly && !isOwner) {
+      console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD MAIN]\x1b[0m Command .${command} blocked: Owner only`);
       return sock.sendMessage(from, { text: "❌ This command is restricted to the owner only." }, { quoted: m });
     }
     if (plugin.groupOnly && !isGroup) {
+      console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD MAIN]\x1b[0m Command .${command} blocked: Group only`);
       return sock.sendMessage(from, { text: "❌ This command can only be used in group chats." }, { quoted: m });
     }
     if (plugin.privateOnly && isGroup) {
+      console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD MAIN]\x1b[0m Command .${command} blocked: Private only`);
       return sock.sendMessage(from, { text: "❌ This command can only be used in private chats." }, { quoted: m });
     }
 
     const msg = normalizeMessage(m);
     try {
       await plugin.execute(sock, msg, args, config, null, settings);
+      console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[35m[RESPONSE MAIN]\x1b[0m Command .${command} completed successfully.`);
     } catch (err) {
-      console.error(`[PLUGINS] Error executing ${plugin.name}:`, err);
+      console.error(`\x1b[90m[${timeStr}]\x1b[0m \x1b[31m[ERROR MAIN]\x1b[0m Command .${command} failed:`, err.message);
     }
     return;
   }
