@@ -18,6 +18,7 @@ const NodeCache = require("node-cache");
 
 const config = require("../config");
 const { User } = require("../lib/db/master");
+const { Op } = require("sequelize");
 const { filteredLogger } = require("../lib/logger");
 
 // Active sockets map: phone -> WASocket instance
@@ -220,27 +221,94 @@ async function startSession(phone, mainSock, requestJid = null) {
  */
 async function restoreAllSessions(mainSock) {
   try {
-    const activeUsers = await User.findAll({ where: { status: "active" } });
-    console.log(`[SESSION RESTORE] Found ${activeUsers.length} active sessions to restore.`);
-    
-    for (const user of activeUsers) {
-      // ONLY restore if they have a registered session on disk
-      const sessionDir = path.join(path.resolve(config.USER_SESSIONS_DIR), user.phone);
-      const credsPath = path.join(sessionDir, "creds.json");
-      let isRegistered = false;
+    const userSessionsDir = path.resolve(config.USER_SESSIONS_DIR);
+    if (!fs.existsSync(userSessionsDir)) {
+      console.log(`[SESSION RESTORE] Sessions directory does not exist: ${userSessionsDir}`);
+      return;
+    }
+
+    const dirs = await fs.readdir(userSessionsDir);
+    console.log(`[SESSION RESTORE] Scanning sessions directory. Found ${dirs.length} items.`);
+
+    for (const d of dirs) {
+      // Skip main session directory and non-numeric session folders
+      if (d === "nancy_main" || !/^\d+$/.test(d)) continue;
+
+      const credsPath = path.join(userSessionsDir, d, "creds.json");
       if (fs.existsSync(credsPath)) {
         try {
           const creds = await fs.readJson(credsPath);
           if (creds.registered) {
-            isRegistered = true;
-          }
-        } catch (e) {}
-      }
+            // Find if there is a DB record for this JID prefix or mapped phone
+            let user = await User.findOne({
+              where: {
+                [Op.or]: [
+                  { phone: d },
+                  { pairedPhone: d }
+                ]
+              }
+            });
 
-      if (isRegistered) {
-        await startSession(user.phone, mainSock);
-        // Stagger session startup to avoid rate limiting
-        await new Promise(r => setTimeout(r, 2000));
+            // If not in database but successfully registered on disk, recreate database entry
+            if (!user) {
+              const expiresAt = new Date();
+              expiresAt.setDate(expiresAt.getDate() + 30);
+              user = await User.create({
+                phone: d,
+                pairedPhone: d,
+                status: "active",
+                approvedAt: new Date(),
+                expiresAt,
+              });
+              console.log(`[SESSION RESTORE] Auto-registered missing database record for paired user: ${d}`);
+            }
+
+            // Restore if active, otherwise stop and wipe
+            if (user && user.status === "active") {
+              console.log(`[SESSION RESTORE] Restoring registered user session: ${d}`);
+              await startSession(d, mainSock);
+              // Stagger session startup to avoid rate limiting
+              await new Promise(r => setTimeout(r, 2000));
+            } else if (user && (user.status === "banned" || user.status === "rejected")) {
+              console.log(`[SESSION RESTORE] Blocked restoration for banned/rejected user: ${d}. Wiping session.`);
+              await stopSession(d);
+              await fs.remove(path.join(userSessionsDir, d)).catch(() => {});
+            }
+          }
+        } catch (e) {
+          console.error(`[SESSION RESTORE] Error checking directory ${d}:`, e.message);
+        }
+      }
+    }
+
+    // Now, run prefix-matching for any other active users who might not have had an exact match folder
+    const activeUsers = await User.findAll({ where: { status: "active", pairedPhone: null } });
+    for (const user of activeUsers) {
+      try {
+        for (const d of dirs) {
+          if (d === "nancy_main" || !/^\d+$/.test(d)) continue;
+          if (user.phone.startsWith(d)) {
+            const credsPath = path.join(userSessionsDir, d, "creds.json");
+            if (fs.existsSync(credsPath)) {
+              const creds = await fs.readJson(credsPath);
+              if (creds.registered) {
+                user.pairedPhone = d;
+                await user.save();
+                console.log(`[SESSION RESTORE] Auto-mapped user ${user.phone} to active folder prefix ${d}`);
+                
+                // Boot if not already booted
+                if (!activeSessions.has(d)) {
+                  console.log(`[SESSION RESTORE] Restoring registered user session: ${d}`);
+                  await startSession(d, mainSock);
+                  await new Promise(r => setTimeout(r, 2000));
+                }
+                break;
+              }
+            }
+          }
+        }
+      } catch (e) {
+        console.error(`[SESSION RESTORE] Prefix-match error for user ${user.phone}:`, e.message);
       }
     }
   } catch (err) {

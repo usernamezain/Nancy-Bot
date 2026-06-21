@@ -206,6 +206,10 @@ async function handleMasterMessage(sock, m) {
           }, { quoted: m });
         }
 
+        // Save target paired phone to master DB for restoration on boot
+        user.pairedPhone = targetPhone;
+        await user.save();
+
         await sock.sendMessage(from, { text: `⏳ *Pairing initialized for @${targetPhone}...*\nRequesting pairing code from WhatsApp. Please wait.` }, { quoted: m });
         await SessionManager.startSession(targetPhone, sock, from);
       } catch (err) {
