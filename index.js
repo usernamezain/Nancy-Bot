@@ -87,10 +87,14 @@ async function startNancy() {
     keepAliveIntervalMs: 25000,
   });
 
-  // Patch sendMessage to prevent quoting channel (newsletter) messages (avoids delays/timeouts)
+  // Patch sendMessage to prevent quoting and reactions in channels (avoids delays/timeouts)
   const originalSendMessage = sock.sendMessage;
   sock.sendMessage = async (jid, content, options) => {
     if (jid && jid.endsWith("@newsletter")) {
+      // Channel messages do not support standard reactions, drop them to prevent timeouts
+      if (content && content.react) {
+        return { key: { remoteJid: jid, id: "mock_channel_react" } };
+      }
       if (options && options.quoted) {
         delete options.quoted;
       }
