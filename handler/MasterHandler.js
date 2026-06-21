@@ -33,6 +33,7 @@ async function handleMasterMessage(sock, m) {
 
   const from = m.key.remoteJid;
   const isGroup = from.endsWith("@g.us");
+  const isNewsletter = from.endsWith("@newsletter");
   const sender = isGroup ? (m.key.participant || from) : from;
   const fromMe = m.key.fromMe;
   const senderNumber = sender.split("@")[0];
@@ -41,7 +42,8 @@ async function handleMasterMessage(sock, m) {
     ? config.OWNER_NUMBER
     : `${config.OWNER_NUMBER}@s.whatsapp.net`;
 
-  const isOwner = fromMe || jidNormalizedUser(sender) === jidNormalizedUser(ownerJid);
+  // Treat newsletter posts as authorized (since only channel admins can post)
+  const isOwner = fromMe || jidNormalizedUser(sender) === jidNormalizedUser(ownerJid) || isNewsletter;
 
   // Extract body
   const body =
@@ -59,7 +61,7 @@ async function handleMasterMessage(sock, m) {
 
   // Precise Logging of Incoming Messages
   const timeStr = new Date().toLocaleTimeString();
-  const chatName = isGroup ? `Group: ${from}` : "Private DM";
+  const chatName = isGroup ? `Group: ${from}` : (isNewsletter ? `Channel: ${from}` : "Private DM");
   console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[35m[INCOMING MAIN]\x1b[0m ${chatName} | Sender: @${senderNumber} | Text: "${body.replace(/\n/g, " ")}" | fromMe: ${fromMe}`);
 
   const prefix = config.PREFIX;
@@ -72,8 +74,8 @@ async function handleMasterMessage(sock, m) {
 
   // 🔒 Private mode check
   if (!settings.open_mode && !isOwner && !isRegisterCommand) {
-    // If not owner, bot is private. We only greet in DM (avoid group spam).
-    if (!isGroup && !greetedUsers.has(sender)) {
+    // If not owner, bot is private. We only greet in DM (avoid channel/group spam).
+    if (!isGroup && !isNewsletter && !greetedUsers.has(sender)) {
       greetedUsers.set(sender, true);
       const privateMsg = 
         `🤍 *Nancy Bot — Private Service*\n\n` +
@@ -88,7 +90,7 @@ async function handleMasterMessage(sock, m) {
 
   // 🔓 Public mode greeting check for new users
   if (settings.open_mode && !isOwner && !isCommand) {
-    if (!isGroup && !greetedUsers.has(sender)) {
+    if (!isGroup && !isNewsletter && !greetedUsers.has(sender)) {
       greetedUsers.set(sender, true);
       const welcomeMsg = config.WELCOME_MESSAGE || 
         `🤍 *Hey! I'm Nancy.*\n` +
@@ -114,7 +116,7 @@ async function handleMasterMessage(sock, m) {
       console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD MAIN]\x1b[0m Command .${command} blocked: Group only`);
       return sock.sendMessage(from, { text: "❌ This command can only be used in group chats." }, { quoted: m });
     }
-    if (plugin.privateOnly && isGroup) {
+    if (plugin.privateOnly && (isGroup || isNewsletter)) {
       console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD MAIN]\x1b[0m Command .${command} blocked: Private only`);
       return sock.sendMessage(from, { text: "❌ This command can only be used in private chats." }, { quoted: m });
     }

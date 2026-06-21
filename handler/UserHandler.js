@@ -28,6 +28,7 @@ async function handleUserMessage(sock, m, userPhone) {
 
   const from = m.key.remoteJid;
   const isGroup = from.endsWith("@g.us");
+  const isNewsletter = from.endsWith("@newsletter");
   const sender = isGroup ? (m.key.participant || from) : from;
   const fromMe = m.key.fromMe;
   const senderNumber = sender.split("@")[0];
@@ -48,11 +49,11 @@ async function handleUserMessage(sock, m, userPhone) {
 
   // Precise Logging of Incoming Messages
   const timeStr = new Date().toLocaleTimeString();
-  const chatName = isGroup ? `Group: ${from}` : "Private DM";
+  const chatName = isGroup ? `Group: ${from}` : (isNewsletter ? `Channel: ${from}` : "Private DM");
   console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[36m[INCOMING]\x1b[0m Session: ${userPhone} | ${chatName} | Sender: @${senderNumber} | Text: "${body.replace(/\n/g, " ")}" | fromMe: ${fromMe}`);
 
-  // Access check: If private mode, only respond to messages sent by the session owner themselves
-  if (!settings.open_mode && !fromMe) {
+  // Access check: If private mode, only respond to messages sent by the session owner themselves or channel posts
+  if (!settings.open_mode && !fromMe && !isNewsletter) {
     return;
   }
 
@@ -77,8 +78,8 @@ async function handleUserMessage(sock, m, userPhone) {
     ? config.OWNER_NUMBER
     : `${config.OWNER_NUMBER}@s.whatsapp.net`;
 
-  // Owner guard checks if this session belongs to the owner or if command sender is owner
-  const isOwner = jidNormalizedUser(sock.user.id) === jidNormalizedUser(ownerJid);
+  // Owner guard checks if this session belongs to the owner, if command sender is owner, or if channel post
+  const isOwner = jidNormalizedUser(sock.user.id) === jidNormalizedUser(ownerJid) || isNewsletter;
 
   console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[32m[COMMAND]\x1b[0m Session: ${userPhone} | Executing: .${command} | Args: ${JSON.stringify(args)}`);
 
@@ -94,7 +95,7 @@ async function handleUserMessage(sock, m, userPhone) {
       console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD]\x1b[0m Command .${command} blocked: Group only`);
       return sock.sendMessage(from, { text: "❌ This command can only be used in group chats." }, { quoted: m });
     }
-    if (plugin.privateOnly && isGroup) {
+    if (plugin.privateOnly && (isGroup || isNewsletter)) {
       console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD]\x1b[0m Command .${command} blocked: Private only`);
       return sock.sendMessage(from, { text: "❌ This command can only be used in private chats." }, { quoted: m });
     }
