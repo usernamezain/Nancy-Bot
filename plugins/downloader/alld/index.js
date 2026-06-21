@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  NANCY BOT — Universal Downloader (.ud)
+//  NANCY BOT — Universal Downloader (.alld)
 //  Uses the free AHM7xMakki Universal Downloader API to download media from
 //  YouTube, TikTok, Instagram, Facebook, Reddit, Twitter, and more.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -7,12 +7,12 @@
 const axios = require("axios");
 
 module.exports = {
-  name: "ud",
+  name: "alld",
   aliases: ["alldl", "universal", "download"],
   category: "downloader",
   description: "Universal Downloader for 11+ platforms (YouTube, TikTok, IG, FB, Twitter/X, Reddit, etc.)",
-  usage: ".ud <url>",
-  example: ".ud https://www.instagram.com/p/C2Uo9r9BLnF/",
+  usage: ".alld <url>",
+  example: ".alld https://www.instagram.com/p/C2Uo9r9BLnF/",
 
   async execute(sock, m, args, config) {
     const from = m.chatId || m.raw?.key?.remoteJid;
@@ -21,7 +21,7 @@ module.exports = {
 
     if (!url) {
       return sock.sendMessage(from, { 
-        text: "❌ Please provide a supported video/media URL.\n\n*Usage:* `.ud <url>`\n*Supported:* YouTube, TikTok, Instagram, Facebook, Twitter/X, Reddit, Snapchat, CapCut, SoundCloud." 
+        text: "❌ Please provide a supported video/media URL.\n\n*Usage:* `.alld <url>`\n*Supported:* YouTube, TikTok, Instagram, Facebook, Twitter/X, Reddit, Snapchat, CapCut, SoundCloud." 
       }, { quoted: raw });
     }
 
@@ -36,7 +36,7 @@ module.exports = {
       const baseApi = process.env.AHM7XMAKKI_API_BASE || "https://ahm7xmakki.com/api";
       const apiUrl = `${baseApi}/alldl?url=${encodeURIComponent(url)}`;
 
-      // Perform a HEAD/GET request first to check the content type
+      // Perform a GET request to the API
       const response = await axios.get(apiUrl, { 
         timeout: 60000,
         headers: {
