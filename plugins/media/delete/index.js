@@ -1,42 +1,56 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  NANCY BOT PLUGIN — Delete Message
-//  Deletes a replied message (requires admin privileges if deleting others' messages in groups).
+//  NANCY BOT — Delete Message (.delete / .del)
+//  Deletes the bot's replied-to message or the message being quoted.
 // ─────────────────────────────────────────────────────────────────────────────
-
-const { jidNormalizedUser } = require("@whiskeysockets/baileys");
 
 module.exports = {
   name: "delete",
-  aliases: ["del", "trash"],
+  aliases: ["del", "unsend"],
   category: "media",
-  description: "Delete a replied message (bot message or any message if group admin).",
-  usage: ".delete (as reply)",
-  example: ".delete",
+  description: "Delete a specific message (reply to it). If the bot sent it, it gets deleted for everyone.",
 
-  ownerOnly: false,
-  groupOnly: false,
-  privateOnly: false,
+  async execute(sock, m, args, config) {
+    const from = m.chatId || m.raw?.key?.remoteJid;
+    const raw = m.raw || m;
 
-  async execute(sock, msg, args, config, db, settings) {
-    const { chatId, raw, quoted } = msg;
+    const ephem = raw.message?.ephemeralMessage
+      ? raw.message.ephemeralMessage.message
+      : raw.message;
 
-    if (!quoted) {
-      return sock.sendMessage(chatId, { text: "❌ Please reply to the message you want to delete." }, { quoted: raw });
+    const contextInfo =
+      ephem?.extendedTextMessage?.contextInfo ||
+      ephem?.imageMessage?.contextInfo ||
+      ephem?.videoMessage?.contextInfo;
+
+    if (!contextInfo?.stanzaId) {
+      return sock.sendMessage(from, {
+        text: "❌ *Reply to a message* to delete it.\n\n*Usage:* Reply to any message with `.delete`"
+      }, { quoted: raw });
     }
 
     try {
-      const key = {
-        remoteJid: chatId,
-        fromMe: quoted.participant === jidNormalizedUser(sock.user.id),
-        id: quoted.stanzaId,
-        participant: quoted.participant,
+      await sock.sendMessage(from, { react: { text: "🗑️", key: raw.key } });
+
+      // Build the key to delete
+      const msgKey = {
+        remoteJid: from,
+        id: contextInfo.stanzaId,
+        fromMe: contextInfo.participant
+          ? false
+          : true, // if participant exists it was from someone else
+        participant: contextInfo.participant || undefined
       };
 
-      await sock.sendMessage(chatId, { delete: key });
+      await sock.sendMessage(from, {
+        delete: msgKey
+      });
+
+      await sock.sendMessage(from, { react: { text: "✅", key: raw.key } });
+
     } catch (err) {
-      console.error("Delete command failure:", err.message);
-      await sock.sendMessage(chatId, { 
-        text: "❌ *Delete Failed:* If deleting someone else's message in a group, I must be promoted to admin." 
+      console.error("[delete] Error:", err.message);
+      await sock.sendMessage(from, {
+        text: "❌ Failed to delete the message. I may not have permission, or the message is too old."
       }, { quoted: raw });
     }
   }

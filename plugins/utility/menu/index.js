@@ -1,66 +1,67 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  NANCY BOT PLUGIN — Menu
-//  Dynamically compiles and displays categorized commands.
+//  NANCY BOT PLUGIN — Menu (Updated with all new plugins)
+//  Dynamically reads all loaded plugins from PluginLoader and categorizes them.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const { plugins } = require("../../../core/PluginLoader");
 
 module.exports = {
   name: "menu",
-  aliases: ["commands", "menuall"],
+  aliases: ["commands", "cmds"],
   category: "utility",
-  description: "Displays the complete categorized command menu.",
-  usage: ".menu",
-  example: ".menu",
+  description: "Show categorized list of all active plugin commands.",
 
-  ownerOnly: false,
-  groupOnly: false,
-  privateOnly: false,
-
-  async execute(sock, msg, args, config, db, settings) {
+  async execute(sock, msg, args, config) {
     const { chatId } = msg;
+    const prefix = config.PREFIX;
 
     await sock.sendMessage(chatId, { react: { text: "⏳", key: msg.raw.key } });
 
-    // Group unique plugins by category
+    // Collect unique plugins by name (skip aliases)
+    const seen = new Set();
     const categories = {};
-    
-    plugins.forEach((plugin) => {
-      // Group by category, make sure category exists
-      const cat = plugin.category ? plugin.category.toLowerCase() : "other";
-      if (!categories[cat]) {
-        categories[cat] = new Map(); // name -> aliases
-      }
-      if (!categories[cat].has(plugin.name)) {
-        categories[cat].set(plugin.name, plugin.aliases || []);
-      }
-    });
 
-    let menuText = `╭─── *${config.BOT_NAME} MENU* ───╮\n│\n`;
+    for (const [key, plugin] of plugins.entries()) {
+      if (plugin.name !== key) continue; // skip alias entries
+      if (seen.has(plugin.name)) continue;
+      seen.add(plugin.name);
 
-    // Built-in basic commands (if not already handled in dynamic plugins)
-    menuText += `│ 📁 *UTILITY:*\n`;
-    menuText += `│ 🤖 *.menu* / *.help*\n`;
-    menuText += `│ ⚡ *.ping*\n`;
-    menuText += `│ 🕒 *.runtime*\n`;
-    
-    // Add dynamic plugin categories
-    for (const cat in categories) {
-      // Don't duplicate utility listings since we hardcode standard ones above
-      if (cat === "utility") continue;
-      
-      menuText += `│\n│ 📁 *${cat.toUpperCase()}:*\n`;
-      categories[cat].forEach((aliases, name) => {
-        const aliasStr = aliases.length > 0 ? ` [${aliases.join(", ")}]` : "";
-        menuText += `│ 🛠️ *.${name}${aliasStr}*\n`;
-      });
+      const cat = plugin.category || "misc";
+      if (!categories[cat]) categories[cat] = [];
+      categories[cat].push(plugin.name);
     }
 
-    menuText += `│\n╰────────────────────────╯\n\n`;
-    menuText += `— _Powered by Mughal Dev_`;
+    const catEmojis = {
+      utility: "🔧",
+      downloader: "📥",
+      media: "🎞️",
+      developer: "💻",
+      search: "🔍",
+      group: "👥",
+      fun: "🎉",
+      owner: "👑",
+      misc: "📦"
+    };
 
-    await sock.sendMessage(chatId, { text: menuText }, { quoted: msg.raw });
+    let text = `*乂 NANCY BOT MENU 乂*\n`;
+    text += `_Powered by ${config.POWERED_BY || "Mughal Dev"}_\n\n`;
+    text += `📌 *Prefix:* \`${prefix}\`\n\n`;
 
+    const sortedCats = Object.keys(categories).sort();
+
+    for (const cat of sortedCats) {
+      const emoji = catEmojis[cat] || "📦";
+      const cmds = categories[cat].sort();
+      text += `${emoji} *${cat.toUpperCase()}*\n`;
+      text += cmds.map(c => `  › \`${prefix}${c}\``).join("\n");
+      text += "\n\n";
+    }
+
+    const total = seen.size;
+    text += `📊 *Total Commands:* ${total}\n`;
+    text += `\n_Use \`${prefix}help\` for general info._`;
+
+    await sock.sendMessage(chatId, { text }, { quoted: msg.raw });
     await sock.sendMessage(chatId, { react: { text: "✅", key: msg.raw.key } });
   }
 };
