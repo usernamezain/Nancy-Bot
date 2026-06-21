@@ -24,15 +24,10 @@ module.exports = {
   async execute(sock, msg, args, config, db, settings) {
     const { chatId, raw, quoted } = msg;
 
-    const filename = args.join(" ").trim();
-    if (!filename) {
-      return sock.sendMessage(chatId, { 
-        text: `❌ *Filename Required*\n\n*Usage:* Reply to a media message with \`${config.PREFIX}savefile <name.ext>\`\n*Example:* \`${config.PREFIX}savefile photo.jpg\`` 
-      }, { quoted: raw });
-    }
+    let filename = args.join(" ").trim();
 
     if (!quoted || !quoted.message) {
-      return sock.sendMessage(chatId, { text: "❌ Please reply to an image, video, audio, or document to save it." }, { quoted: raw });
+      return sock.sendMessage(chatId, { text: "❌ Please reply to an image, video, audio, sticker, or document to save it." }, { quoted: raw });
     }
 
     const qMsg = quoted.message;
@@ -41,6 +36,32 @@ module.exports = {
     
     if (!supportedTypes.includes(mediaType)) {
       return sock.sendMessage(chatId, { text: "❌ The replied message does not contain supported media." }, { quoted: raw });
+    }
+
+    // Auto-generate filename if not provided
+    if (!filename) {
+      const timestamp = Math.floor(Date.now() / 1000);
+      let ext = "";
+      switch (mediaType) {
+        case "imageMessage":
+          ext = ".jpg";
+          break;
+        case "videoMessage":
+          ext = ".mp4";
+          break;
+        case "audioMessage":
+          ext = ".mp3";
+          break;
+        case "stickerMessage":
+          ext = ".webp";
+          break;
+        case "documentMessage":
+          filename = qMsg.documentMessage.fileName || `doc_${timestamp}.bin`;
+          break;
+      }
+      if (!filename && ext) {
+        filename = `media_${timestamp}${ext}`;
+      }
     }
 
     await sock.sendMessage(chatId, { react: { text: "⏳", key: raw.key } });
@@ -57,7 +78,7 @@ module.exports = {
 
       await sock.sendMessage(chatId, { react: { text: "✅", key: raw.key } });
       await sock.sendMessage(chatId, { 
-        text: `✅ *Media Saved successfully!*\n\n📄 *Name:* ${filename}\n⚖️ *Size:* ${size} MB\n📍 *Path:* media/${filename}\n\n_Use .sendfile ${filename} to retrieve it later._` 
+        text: `✅ *Media Saved successfully!*\n\n📄 *Name:* \`${filename}\`\n⚖️ *Size:* ${size} MB\n📍 *Path:* media/${filename}\n\n_Use .sendfile ${filename} to retrieve it later._` 
       }, { quoted: raw });
 
     } catch (err) {
