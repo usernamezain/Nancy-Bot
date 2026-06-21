@@ -28,20 +28,37 @@ const reconnectCounters = new Map();
  * Start a user WhatsApp session
  * @param {string} phone Normalized phone number (e.g. 923124030056)
  * @param {import("@whiskeysockets/baileys").WASocket} mainSock Main bot socket for DMing pairing code
+ * @param {string} [requestJid] JID of the chat where pairing was requested
  */
-async function startSession(phone, mainSock) {
+async function startSession(phone, mainSock, requestJid = null) {
+  const sessionDir = path.join(path.resolve(config.USER_SESSIONS_DIR), phone);
+
   if (activeSessions.has(phone)) {
     const existingSock = activeSessions.get(phone);
     if (existingSock.authState?.creds?.registered) {
       console.log(`[SESSION] Session for ${phone} is already running and registered.`);
       return;
     } else {
-      console.log(`[SESSION] Unregistered session for ${phone} exists. Cleaning up and restarting pairing flow.`);
+      console.log(`[SESSION] Unregistered session for ${phone} exists in memory. Wiping and restarting pairing flow.`);
       await stopSession(phone);
+      await fs.remove(sessionDir).catch(() => {});
+    }
+  } else {
+    // Check if unregistered session credentials exist on disk and wipe them
+    const credsPath = path.join(sessionDir, "creds.json");
+    if (fs.existsSync(credsPath)) {
+      try {
+        const creds = await fs.readJson(credsPath);
+        if (!creds.registered) {
+          console.log(`[SESSION] Unregistered credentials found on disk for ${phone}. Wiping to start fresh.`);
+          await fs.remove(sessionDir).catch(() => {});
+        }
+      } catch (e) {
+        await fs.remove(sessionDir).catch(() => {});
+      }
     }
   }
 
-  const sessionDir = path.join(path.resolve(config.USER_SESSIONS_DIR), phone);
   await fs.ensureDir(sessionDir);
 
   const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
@@ -54,9 +71,9 @@ async function startSession(phone, mainSock) {
       keys: makeCacheableSignalKeyStore(state.keys, filteredLogger),
     },
     logger: filteredLogger,
-    browser: Browsers.ubuntu("Chrome"),
+    browser: Browsers.macOS("Chrome"), // macOS Chrome is optimized for WhatsApp Web pairing code push notifications
     printQRInTerminal: false,
-    markOnlineOnConnect: true,
+    markOnlineOnConnect: false, // Prevent suppression of push notifications on target phone
     connectTimeoutMs: 60000,
     keepAliveIntervalMs: 25000,
   });
@@ -80,29 +97,62 @@ async function startSession(phone, mainSock) {
 
   // Request Pairing Code if not registered
   if (!sock.authState.creds.registered) {
-    setTimeout(async () => {
-      try {
-        let code = await sock.requestPairingCode(phone);
-        code = code?.match(/.{1,4}/g)?.join("-") || code;
+    let pairingRequestSent = false;
 
-        // DM the pairing code to the user via the main bot number
-        const userJid = `${phone}@s.whatsapp.net`;
-        const codeMsg = 
-          `🔑 *Nancy Bot — Pairing Code Request*\n\n` +
-          `Enter this code in your WhatsApp to connect your private session:\n` +
-          `👉 *${code}*\n\n` +
-          `*Instructions:*\n` +
-          `1. Open WhatsApp on your phone.\n` +
-          `2. Go to *Settings* -> *Linked Devices* -> *Link a Device*.\n` +
-          `3. Select *Link with phone number instead* and enter the code above.\n\n` +
-          `— _Powered by Mughal Dev_`;
+    const requestWithRetry = async () => {
+      if (pairingRequestSent) return;
+      pairingRequestSent = true;
+      console.log(`[SESSION] Requesting pairing code for ${phone}...`);
 
-        await mainSock.sendMessage(userJid, { text: codeMsg });
-        console.log(`[SESSION] Pairing code ${code} sent to user ${phone}`);
-      } catch (err) {
-        console.error(`[SESSION] Failed to generate pairing code for ${phone}:`, err.message);
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        try {
+          let code = await sock.requestPairingCode(phone);
+          code = code?.match(/.{1,4}/g)?.join("-") || code;
+
+          // DM the pairing code to the user via the main bot number
+          const userJid = `${phone}@s.whatsapp.net`;
+          const codeMsg = 
+            `🔑 *Nancy Bot — Pairing Code Request*\n\n` +
+            `Enter this code in your WhatsApp to connect your private session:\n` +
+            `👉 *${code}*\n\n` +
+            `*Instructions:*\n` +
+            `1. Open WhatsApp on your phone.\n` +
+            `2. Go to *Settings* -> *Linked Devices* -> *Link a Device*.\n` +
+            `3. Select *Link with phone number instead* and enter the code above.\n\n` +
+            `— _Powered by Mughal Dev_`;
+
+          await mainSock.sendMessage(userJid, { text: codeMsg });
+          if (requestJid && requestJid !== userJid) {
+            await mainSock.sendMessage(requestJid, { text: codeMsg }).catch(() => {});
+          }
+          console.log(`[SESSION] Pairing code ${code} sent to user ${phone} (Attempt ${attempt})`);
+          return;
+        } catch (err) {
+          console.warn(`[SESSION Warning] Pairing code attempt ${attempt}/5 failed for ${phone}: ${err.message}`);
+          if (attempt === 5) {
+            console.error(`[SESSION ERROR] Failed to generate pairing code for ${phone} after 5 attempts.`);
+            pairingRequestSent = false; // Reset to allow retry on next connection update
+          } else {
+            await new Promise(r => setTimeout(r, 3000));
+          }
+        }
       }
-    }, 3000);
+    };
+
+    sock.ev.on("connection.update", async (update) => {
+      const { qr } = update;
+      if (qr && !pairingRequestSent) {
+        await requestWithRetry();
+      }
+    });
+
+    // Fallback in case QR event is missed/delayed
+    setTimeout(async () => {
+      if (!pairingRequestSent) {
+        console.log(`[SESSION Fallback] Requesting pairing code for ${phone} (QR event not received yet)...`);
+        await requestWithRetry();
+      }
+    }, 8000);
   }
 
   sock.ev.on("creds.update", saveCreds);

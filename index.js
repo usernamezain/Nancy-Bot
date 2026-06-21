@@ -76,10 +76,10 @@ async function startNancy() {
       keys: makeCacheableSignalKeyStore(state.keys, filteredLogger),
     },
     logger: filteredLogger,
-    browser: Browsers.ubuntu("Chrome"),
+    browser: Browsers.macOS("Chrome"), // macOS Chrome is optimized for WhatsApp Web pairing code push notifications
     printQRInTerminal: false,
     msgRetryCounterCache,
-    markOnlineOnConnect: true,
+    markOnlineOnConnect: false, // Prevent suppression of push notifications on target phone
     retryRequestDelayMs: 2000,
     maxMsgRetryCount: 3,
     fireInitQueries: true,
@@ -118,18 +118,47 @@ async function startNancy() {
       process.exit(1);
     }
 
-    console.log("\x1b[90m%s\x1b[0m", "Requesting pairing code from WhatsApp servers...");
-    setTimeout(async () => {
-      try {
-        let code = await sock.requestPairingCode(cleanedNumber);
-        code = code?.match(/.{1,4}/g)?.join("-") || code;
-        console.log("\n────────────────────────────────────────");
-        console.log(`🔑 Your Nancy Bot Pairing Code: \x1b[1m\x1b[32m${code}\x1b[0m`);
-        console.log("────────────────────────────────────────\n");
-      } catch (err) {
-        console.error("\x1b[31m[ERROR]\x1b[0m Pairing code request failed:", err.message);
+    let pairingRequestSent = false;
+
+    const requestWithRetry = async () => {
+      if (pairingRequestSent) return;
+      pairingRequestSent = true;
+      console.log("\x1b[90m%s\x1b[0m", "Requesting pairing code from WhatsApp servers...");
+
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        try {
+          let code = await sock.requestPairingCode(cleanedNumber);
+          code = code?.match(/.{1,4}/g)?.join("-") || code;
+          console.log("\n────────────────────────────────────────");
+          console.log(`🔑 Your Nancy Bot Pairing Code: \x1b[1m\x1b[32m${code}\x1b[0m`);
+          console.log("────────────────────────────────────────\n");
+          return;
+        } catch (err) {
+          console.warn(`[Pairing Attempt ${attempt}/5 Failed]: ${err.message}`);
+          if (attempt === 5) {
+            console.error("\x1b[31m[ERROR]\x1b[0m Pairing code request failed after 5 attempts.");
+            pairingRequestSent = false;
+          } else {
+            await new Promise(r => setTimeout(r, 3000));
+          }
+        }
       }
-    }, 3000);
+    };
+
+    sock.ev.on("connection.update", async (update) => {
+      const { qr } = update;
+      if (qr && !pairingRequestSent) {
+        await requestWithRetry();
+      }
+    });
+
+    // Fallback in case QR event is missed/delayed
+    setTimeout(async () => {
+      if (!pairingRequestSent) {
+        console.log("\x1b[90m%s\x1b[0m", "Fallback: Requesting pairing code (QR event not received yet)...");
+        await requestWithRetry();
+      }
+    }, 8000);
   }
 
   sock.ev.on("creds.update", saveCreds);

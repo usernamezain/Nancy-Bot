@@ -193,8 +193,21 @@ async function handleMasterMessage(sock, m) {
           }, { quoted: m });
         }
 
-        await sock.sendMessage(from, { text: `⏳ *Pairing initialized...*\nRequesting pairing code from WhatsApp. Please wait.` }, { quoted: m });
-        await SessionManager.startSession(senderNumber, sock);
+        const targetPhone = args[0]?.replace(/[^0-9]/g, "");
+        if (!targetPhone) {
+          return sock.sendMessage(from, {
+            text: `⚠️ *Nancy Bot — Pair Session*\n\nPlease specify your phone number with country code (digits only) to pair.\n\n*Example:* \`.pair 917795420324\``
+          }, { quoted: m });
+        }
+
+        if (targetPhone.length < 10 || targetPhone.length > 15) {
+          return sock.sendMessage(from, {
+            text: `❌ *Invalid Phone Number.*\nPlease enter a valid phone number with country code (10-15 digits, no +, spaces, or dashes).\n\n*Example:* \`.pair 917795420324\``
+          }, { quoted: m });
+        }
+
+        await sock.sendMessage(from, { text: `⏳ *Pairing initialized for @${targetPhone}...*\nRequesting pairing code from WhatsApp. Please wait.` }, { quoted: m });
+        await SessionManager.startSession(targetPhone, sock, from);
       } catch (err) {
         console.error("Pair command error:", err);
         await sock.sendMessage(from, { text: "❌ Failed to initialize pairing session." }, { quoted: m });
