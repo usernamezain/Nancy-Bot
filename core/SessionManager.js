@@ -102,7 +102,6 @@ async function startSession(phone, mainSock, requestJid = null) {
     const requestWithRetry = async () => {
       if (pairingRequestSent) return;
       pairingRequestSent = true;
-      console.log(`[SESSION] Requesting pairing code for ${phone}...`);
 
       for (let attempt = 1; attempt <= 5; attempt++) {
         try {
@@ -125,12 +124,9 @@ async function startSession(phone, mainSock, requestJid = null) {
           if (requestJid && requestJid !== userJid) {
             await mainSock.sendMessage(requestJid, { text: codeMsg }).catch(() => {});
           }
-          console.log(`[SESSION] Pairing code ${code} sent to user ${phone} (Attempt ${attempt})`);
           return;
         } catch (err) {
-          console.warn(`[SESSION Warning] Pairing code attempt ${attempt}/5 failed for ${phone}: ${err.message}`);
           if (attempt === 5) {
-            console.error(`[SESSION ERROR] Failed to generate pairing code for ${phone} after 5 attempts.`);
             pairingRequestSent = false; // Reset to allow retry on next connection update
           } else {
             await new Promise(r => setTimeout(r, 3000));
@@ -149,7 +145,6 @@ async function startSession(phone, mainSock, requestJid = null) {
     // Fallback in case QR event is missed/delayed
     setTimeout(async () => {
       if (!pairingRequestSent) {
-        console.log(`[SESSION Fallback] Requesting pairing code for ${phone} (QR event not received yet)...`);
         await requestWithRetry();
       }
     }, 8000);
@@ -229,9 +224,24 @@ async function restoreAllSessions(mainSock) {
     console.log(`[SESSION RESTORE] Found ${activeUsers.length} active sessions to restore.`);
     
     for (const user of activeUsers) {
-      await startSession(user.phone, mainSock);
-      // Stagger session startup to avoid rate limiting
-      await new Promise(r => setTimeout(r, 2000));
+      // ONLY restore if they have a registered session on disk
+      const sessionDir = path.join(path.resolve(config.USER_SESSIONS_DIR), user.phone);
+      const credsPath = path.join(sessionDir, "creds.json");
+      let isRegistered = false;
+      if (fs.existsSync(credsPath)) {
+        try {
+          const creds = await fs.readJson(credsPath);
+          if (creds.registered) {
+            isRegistered = true;
+          }
+        } catch (e) {}
+      }
+
+      if (isRegistered) {
+        await startSession(user.phone, mainSock);
+        // Stagger session startup to avoid rate limiting
+        await new Promise(r => setTimeout(r, 2000));
+      }
     }
   } catch (err) {
     console.error("[SESSION RESTORE] Failed to restore sessions:", err);
