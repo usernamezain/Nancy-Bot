@@ -50,7 +50,6 @@ async function handleUserMessage(sock, m, userPhone) {
   // Precise Logging of Incoming Messages
   const timeStr = new Date().toLocaleTimeString();
   const chatName = isGroup ? `Group: ${from}` : (isNewsletter ? `Channel: ${from}` : "Private DM");
-  console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[36m[INCOMING]\x1b[0m Session: ${userPhone} | ${chatName} | Sender: @${senderNumber} | Text: "${body.replace(/\n/g, " ")}" | fromMe: ${fromMe}`);
 
   // Access check: If private mode, only respond to messages sent by the session owner themselves or channel posts
   if (!settings.open_mode && !fromMe && !isNewsletter) {
@@ -81,22 +80,18 @@ async function handleUserMessage(sock, m, userPhone) {
   // Owner guard checks if this session belongs to the owner, if command sender is owner, or if channel post
   const isOwner = jidNormalizedUser(sock.user.id) === jidNormalizedUser(ownerJid) || isNewsletter;
 
-  console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[32m[COMMAND]\x1b[0m Session: ${userPhone} | Executing: .${command} | Args: ${JSON.stringify(args)}`);
 
   // Check if dynamic plugin exists
   const plugin = plugins.get(command);
   if (plugin) {
     // Guards
     if (plugin.ownerOnly && !isOwner) {
-      console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD]\x1b[0m Command .${command} blocked: Owner only`);
       return; // restricted to owner
     }
     if (plugin.groupOnly && !isGroup) {
-      console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD]\x1b[0m Command .${command} blocked: Group only`);
       return sock.sendMessage(from, { text: "❌ This command can only be used in group chats." }, { quoted: m });
     }
     if (plugin.privateOnly && (isGroup || isNewsletter)) {
-      console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD]\x1b[0m Command .${command} blocked: Private only`);
       return sock.sendMessage(from, { text: "❌ This command can only be used in private chats." }, { quoted: m });
     }
 
@@ -105,9 +100,8 @@ async function handleUserMessage(sock, m, userPhone) {
 
     try {
       await plugin.execute(sock, msg, args, config, db, settings);
-      console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[32m[RESPONSE]\x1b[0m Command .${command} completed successfully.`);
     } catch (err) {
-      console.error(`\x1b[90m[${timeStr}]\x1b[0m \x1b[31m[ERROR]\x1b[0m Command .${command} failed:`, err.message);
+      // Execute failed silently to preserve user session privacy
     }
     return;
   }
