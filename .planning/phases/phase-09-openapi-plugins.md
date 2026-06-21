@@ -7,20 +7,20 @@ Deep dive into Pookie Bot, identify plugins with keyless open APIs or local JS l
 - Approved list of candidate open-API plugins (dns, httpstatus, stackoverflow, json, web2zip, gitclone, pastebin, microlink, randomuser, scryfall, image)
 
 ## Steps
-- [/] Create and run `scratch/test-apis.js` to verify API availability (Completed verification check)
-- [ ] Create `dns` plugin under `plugins/developer/dns/index.js`
-- [ ] Create `httpstatus` plugin under `plugins/developer/httpstatus/index.js`
-- [ ] Create `stackoverflow` plugin under `plugins/developer/stackoverflow/index.js`
-- [ ] Create `json` plugin under `plugins/developer/json/index.js`
-- [ ] Create `web2zip` plugin under `plugins/developer/web2zip/index.js`
-- [ ] Create `gitclone` plugin under `plugins/downloader/gitclone/index.js`
-- [ ] Create `pastebin` plugin under `plugins/downloader/pastebin/index.js`
-- [ ] Create `microlink` plugin under `plugins/utility/microlink/index.js`
-- [ ] Create `randomuser` plugin under `plugins/utility/randomuser/index.js`
-- [ ] Create `scryfall` plugin under `plugins/fun/scryfall/index.js`
-- [ ] Create `image` plugin under `plugins/search/image/index.js`
-- [ ] Verify bot loading and command parsing
-- [ ] Push updates to remote repository using `e-git`
+- [x] Create and run `scratch/test-apis.js` to verify API availability (Completed verification check)
+- [x] Create `dns` plugin under `plugins/developer/dns/index.js`
+- [x] Create `httpstatus` plugin under `plugins/developer/httpstatus/index.js`
+- [x] Create `stackoverflow` plugin under `plugins/developer/stackoverflow/index.js`
+- [x] Create `json` plugin under `plugins/developer/json/index.js`
+- [x] Create `web2zip` plugin under `plugins/developer/web2zip/index.js`
+- [x] Create `gitclone` plugin under `plugins/downloader/gitclone/index.js`
+- [x] Create `pastebin` plugin under `plugins/downloader/pastebin/index.js`
+- [x] Create `microlink` plugin under `plugins/utility/microlink/index.js`
+- [x] Create `randomuser` plugin under `plugins/utility/randomuser/index.js`
+- [x] Create `scryfall` plugin under `plugins/fun/scryfall/index.js`
+- [x] Create `image` plugin under `plugins/search/image/index.js`
+- [x] Verify bot loading and command parsing
+- [x] Push updates to remote repository using `e-git`
 
 ## Output Files
 - `plugins/developer/dns/index.js`
@@ -35,4 +35,5 @@ Deep dive into Pookie Bot, identify plugins with keyless open APIs or local JS l
 - `plugins/fun/scryfall/index.js`
 - `plugins/search/image/index.js`
 
-## Status: IN_PROGRESS
+## Status: COMPLETE
+

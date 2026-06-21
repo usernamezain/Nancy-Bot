@@ -25,3 +25,5 @@ Thumbs.db
 # ── Uploads / tmp ─────────────────────────
 tmp/
 uploads/
+scratch/
+
