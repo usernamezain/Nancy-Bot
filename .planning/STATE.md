@@ -46,6 +46,7 @@ See: `.planning/PROJECT.md`
 - [x] Phase 6: Per-User Message Handler + Expiry
 - [x] Phase 7: First Plugins (menu, ping, help, runtime)
 - [x] Phase 8: Hostinger VPS Deploy
+- [x] Phase 9: Open-API Plugins (11 additional tools)
 
 ## Active User Approvals Pending
-(All first-stage plugins approved and installed)
+(All keyless Open-API plugins approved and installed)
