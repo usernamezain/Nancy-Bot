@@ -31,8 +31,14 @@ const reconnectCounters = new Map();
  */
 async function startSession(phone, mainSock) {
   if (activeSessions.has(phone)) {
-    console.log(`[SESSION] Session for ${phone} is already running.`);
-    return;
+    const existingSock = activeSessions.get(phone);
+    if (existingSock.authState?.creds?.registered) {
+      console.log(`[SESSION] Session for ${phone} is already running and registered.`);
+      return;
+    } else {
+      console.log(`[SESSION] Unregistered session for ${phone} exists. Cleaning up and restarting pairing flow.`);
+      await stopSession(phone);
+    }
   }
 
   const sessionDir = path.join(path.resolve(config.USER_SESSIONS_DIR), phone);

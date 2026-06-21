@@ -72,8 +72,12 @@ async function handleMasterMessage(sock, m) {
 
   const isRegisterCommand = isCommand && command === "register";
 
-  // 🔒 Private mode check
-  if (!settings.open_mode && !isOwner && !isRegisterCommand) {
+  // Check if sender is registered and approved (active)
+  const user = await User.findByPk(senderNumber);
+  const isActiveUser = user && user.status === "active";
+
+  // 🔒 Private mode check: if closed, block if not owner, not active user, and not register command
+  if (!settings.open_mode && !isOwner && !isActiveUser && !isRegisterCommand) {
     // If not owner, bot is private. We only greet in DM (avoid channel/group spam).
     if (!isGroup && !isNewsletter && !greetedUsers.has(sender)) {
       greetedUsers.set(sender, true);
