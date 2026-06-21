@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  NANCY BOT — Pinterest Downloader
-//  Uses GiftedTech API (free, default key: "gifted")
+//  NANCY BOT — Pinterest Downloader (API-Free Fallback)
+//  Uses the AHM7xMakki Universal Downloader API to extract Pinterest media.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const axios = require("axios");
@@ -10,37 +10,53 @@ module.exports = {
   aliases: ["pin", "pindl"],
   category: "downloader",
   description: "Download Pinterest images and videos.",
+  usage: ".pinterest <url>",
+  example: ".pinterest https://www.pinterest.com/pin/124552745935749321/",
+
   async execute(sock, m, args, config) {
     const from = m.chatId || m.raw?.key?.remoteJid;
     const raw = m.raw || m;
     const url = args[0];
-    if (!url) return sock.sendMessage(from, { text: "❌ Please provide a Pinterest URL.\n\n*Usage:* `.pinterest <url>`" }, { quoted: raw });
 
-    const loadingMsg = await sock.sendMessage(from, { text: "📌 *Fetching Pinterest Media...*" }, { quoted: raw });
+    if (!url) {
+      return sock.sendMessage(from, { text: "❌ Please provide a Pinterest URL.\n\n*Usage:* `.pinterest <url>`" }, { quoted: raw });
+    }
+
+    const react = async (emoji) => {
+      await sock.sendMessage(from, { react: { text: emoji, key: raw.key } }).catch(() => {});
+    };
+
+    await react("⏳");
+    const loadingMsg = await sock.sendMessage(from, { text: "📌 *Fetching Pinterest media details...*" }, { quoted: raw });
 
     try {
-      const { data } = await axios.get(`https://api.giftedtech.co.ke/api/download/pinterestv4?apikey=${config.GIFTED_API_KEY}&url=${encodeURIComponent(url)}`, { timeout: 60000 });
+      const baseApi = process.env.AHM7XMAKKI_API_BASE || "https://ahm7xmakki.com/api";
+      const { data } = await axios.get(`${baseApi}/alldl?url=${encodeURIComponent(url)}`, { timeout: 60000 });
 
-      if (data.status !== 200 || !data.result) throw new Error("API Error");
-
-      const result = data.result;
-      const bestMedia = result.medias?.sort((a, b) => parseInt(b.quality || 0) - parseInt(a.quality || 0))[0] || result;
-
-      const caption = `✅ *Pinterest Downloaded*\n\n📌 *Title:* ${result.title || "No Title"}\n\n_Downloaded via ${config.BOT_NAME}_`;
+      const downloadUrl = data.videoUrl || data.result?.videoUrl || data.result?.downloadUrl || data.downloadUrl || data.url || data.result?.url || data.imageUrl || data.result?.imageUrl || data.image;
+      
+      if (!downloadUrl) {
+        throw new Error("No download link returned.");
+      }
 
       await sock.sendMessage(from, { text: "✅ *Media Found!* Sending...", edit: loadingMsg.key });
-      await sock.sendMessage(from, { react: { text: "📌", key: raw.key } });
+      await react("📌");
 
-      const mediaUrl = bestMedia.url || bestMedia.download_url;
-      const type = (bestMedia.extension === "mp4" || bestMedia.type === "video") ? "video" : "image";
+      const isVideo = downloadUrl.includes(".mp4") || data.videoUrl || data.result?.videoUrl;
+      const type = isVideo ? "video" : "image";
+      const caption = `✅ *Pinterest Download*\n\n_Downloaded via ${config.BOT_NAME}_`;
 
       await sock.sendMessage(from, {
-        [type]: { url: mediaUrl },
+        [type]: { url: downloadUrl },
         caption
       }, { quoted: raw });
 
+      await react("✅");
+
     } catch (e) {
-      await sock.sendMessage(from, { text: "❌ Failed to download Pinterest media.", edit: loadingMsg.key });
+      console.error("Pinterest Downloader Error:", e.message);
+      await react("❌");
+      await sock.sendMessage(from, { text: "❌ Failed to download Pinterest media. Ensure the link is valid and public." }, { quoted: raw });
     }
   }
 };

@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //  NANCY BOT — SoundCloud Downloader
-//  Uses GiftedTech API (free, default key: "gifted")
+//  Uses the free AHM7xMakki Universal Downloader API to extract SoundCloud audio.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const axios = require("axios");
@@ -9,34 +9,51 @@ module.exports = {
   name: "soundcloud",
   aliases: ["scdl", "scdown"],
   category: "downloader",
-  description: "Download audio from SoundCloud.",
+  description: "Download audio tracks from SoundCloud.",
+  usage: ".soundcloud <url>",
+  example: ".soundcloud https://soundcloud.com/artist/track",
+
   async execute(sock, m, args, config) {
     const from = m.chatId || m.raw?.key?.remoteJid;
     const raw = m.raw || m;
     const url = args[0];
-    if (!url) return sock.sendMessage(from, { text: "❌ Please provide a SoundCloud URL.\n\n*Usage:* `.soundcloud <url>`" }, { quoted: raw });
 
-    const loadingMsg = await sock.sendMessage(from, { text: "🟠 *Fetching SoundCloud Audio...*" }, { quoted: raw });
+    if (!url) {
+      return sock.sendMessage(from, { text: "❌ Please provide a SoundCloud URL.\n\n*Usage:* `.soundcloud <url>`" }, { quoted: raw });
+    }
+
+    const react = async (emoji) => {
+      await sock.sendMessage(from, { react: { text: emoji, key: raw.key } }).catch(() => {});
+    };
+
+    await react("⏳");
+    const loadingMsg = await sock.sendMessage(from, { text: "🟠 *Fetching SoundCloud audio...*" }, { quoted: raw });
 
     try {
-      const { data } = await axios.get(`https://api.giftedtech.co.ke/api/download/soundclouddl?apikey=${config.GIFTED_API_KEY}&url=${encodeURIComponent(url)}`, { timeout: 60000 });
+      const baseApi = process.env.AHM7XMAKKI_API_BASE || "https://ahm7xmakki.com/api";
+      const { data } = await axios.get(`${baseApi}/alldl?url=${encodeURIComponent(url)}`, { timeout: 60000 });
 
-      if (data.status !== 200 || !data.result) throw new Error("API Error");
+      // Extract properties from response
+      const downloadUrl = data.audioUrl || data.result?.audioUrl || data.result?.downloadUrl || data.downloadUrl || data.url || data.result?.url;
+      const title = data.title || data.result?.title || "SoundCloud Track";
+      const thumbnail = data.imageUrl || data.result?.imageUrl || data.image || data.result?.image || "";
 
-      const results = Array.isArray(data.result) ? data.result : [data.result];
-      const track = results[0];
+      if (!downloadUrl) {
+        throw new Error("No download link returned.");
+      }
 
-      await sock.sendMessage(from, { text: `✅ *Track Found!* Sending: ${track.title}`, edit: loadingMsg.key });
+      await sock.sendMessage(from, { text: `✅ *Track Found!* Sending MP3: ${title}`, edit: loadingMsg.key });
+      await react("🎵");
 
       await sock.sendMessage(from, {
-        audio: { url: track.download_url },
+        audio: { url: downloadUrl },
         mimetype: "audio/mpeg",
-        fileName: `${track.title || "track"}.mp3`,
+        fileName: `${title}.mp3`,
         contextInfo: {
           externalAdReply: {
-            title: track.title || "SoundCloud Track",
-            body: `Duration: ${track.duration || "N/A"} | Likes: ${track.likes || "N/A"}`,
-            thumbnailUrl: track.image,
+            title: title,
+            body: "SoundCloud Audio",
+            thumbnailUrl: thumbnail,
             sourceUrl: url,
             mediaType: 1,
             showAdAttribution: true
@@ -44,8 +61,12 @@ module.exports = {
         }
       }, { quoted: raw });
 
+      await react("✅");
+
     } catch (e) {
-      await sock.sendMessage(from, { text: "❌ Failed to download SoundCloud audio.", edit: loadingMsg.key });
+      console.error("SoundCloud Downloader Error:", e.message);
+      await react("❌");
+      await sock.sendMessage(from, { text: "❌ Failed to download SoundCloud audio. Ensure the link is valid and public." }, { quoted: raw });
     }
   }
 };

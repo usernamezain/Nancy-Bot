@@ -1,42 +1,97 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  NANCY BOT — Spotify Downloader
-//  Uses GiftedTech API (free, default key: "gifted")
+//  NANCY BOT — Spotify Downloader (API-Free)
+//  Retrieves track details from Spotify oEmbed, scrapes YouTube for matching
+//  audio, and downloads/streams the audio as an MP3 via @distube/ytdl-core.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const axios = require("axios");
+const ytdl = require("@distube/ytdl-core");
 
 module.exports = {
   name: "spotify",
   aliases: ["spotifydl", "song", "sp"],
   category: "downloader",
-  description: "Download songs from Spotify.",
+  description: "Download songs from Spotify without API keys.",
+  usage: ".spotify <url>",
+  example: ".spotify https://open.spotify.com/track/0VjIjW4GlUZC72ZCmscT7P",
+
   async execute(sock, m, args, config) {
     const from = m.chatId || m.raw?.key?.remoteJid;
     const raw = m.raw || m;
     const url = args[0];
+
     if (!url || !url.includes("spotify.com")) {
       return sock.sendMessage(from, { text: "❌ Please provide a valid Spotify track URL.\n\n*Usage:* `.spotify <url>`" }, { quoted: raw });
     }
 
-    const loadingMsg = await sock.sendMessage(from, { text: "🎧 *Fetching Spotify Track...*" }, { quoted: raw });
+    const react = async (emoji) => {
+      await sock.sendMessage(from, { react: { text: emoji, key: raw.key } }).catch(() => {});
+    };
+
+    await react("⏳");
+    const loadingMsg = await sock.sendMessage(from, { text: "🎧 *Fetching Spotify metadata...*" }, { quoted: raw });
 
     try {
-      const { data } = await axios.get(`https://api.giftedtech.co.ke/api/download/spotifydlv4?apikey=${config.GIFTED_API_KEY}&url=${encodeURIComponent(url)}`, { timeout: 60000 });
+      // 1. Fetch metadata via Spotify oEmbed (100% free and no auth required)
+      const oembedUrl = `https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`;
+      const { data: oembedData } = await axios.get(oembedUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36"
+        }
+      });
 
-      if (data.status !== 200 || !data.result) throw new Error("API Error");
+      if (!oembedData || !oembedData.title) {
+        throw new Error("Failed to parse Spotify oEmbed metadata.");
+      }
 
-      const result = data.result;
-      await sock.sendMessage(from, { text: "✅ *Track Found!* Sending audio...", edit: loadingMsg.key });
+      const trackTitle = oembedData.title;
+      const artistName = oembedData.author_name || "Unknown Artist";
+      const thumbnailUrl = oembedData.thumbnail_url || "";
+      const searchQuery = `${trackTitle} - ${artistName} audio`;
 
+      await sock.sendMessage(from, { text: `🔍 *Metadata found:* _${trackTitle}_ by _${artistName}_\n🔎 Searching audio match on YouTube...`, edit: loadingMsg.key });
+      await react("🔍");
+
+      // 2. Scrape YouTube search results for the song
+      const youtubeSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(searchQuery)}`;
+      const { data: ytSearchHtml } = await axios.get(youtubeSearchUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        }
+      });
+
+      const videoIdMatch = ytSearchHtml.match(/"videoId":"([a-zA-Z0-9_-]{11})"/);
+      const videoId = videoIdMatch ? videoIdMatch[1] : null;
+
+      if (!videoId) {
+        throw new Error("Could not find a matching video on YouTube.");
+      }
+
+      const youtubeTrackUrl = `https://www.youtube.com/watch?v=${videoId}`;
+      await sock.sendMessage(from, { text: `🎵 *Audio match found!* Downloading track...`, edit: loadingMsg.key });
+      await react("📥");
+
+      // 3. Extract best audio stream using @distube/ytdl-core
+      const info = await ytdl.getInfo(youtubeTrackUrl);
+      const bestAudio = ytdl.chooseFormat(info.formats, { filter: "audioonly", quality: "highestaudio" });
+
+      if (!bestAudio) {
+        throw new Error("No download link found for audio stream.");
+      }
+
+      await sock.sendMessage(from, { text: "✅ *Audio downloaded!* Sending MP3...", edit: loadingMsg.key });
+      await react("🎵");
+
+      // 4. Send audio file to WhatsApp
       await sock.sendMessage(from, {
-        audio: { url: result.download_url },
+        audio: { url: bestAudio.url },
         mimetype: "audio/mpeg",
-        fileName: `${result.title || "track"} - ${result.artist || "Unknown"}.mp3`,
+        fileName: `${trackTitle} - ${artistName}.mp3`,
         contextInfo: {
           externalAdReply: {
-            title: result.title || "Spotify Track",
-            body: `Artist: ${result.artist || "Unknown"}`,
-            thumbnailUrl: result.thumbnail,
+            title: trackTitle,
+            body: `Artist: ${artistName}`,
+            thumbnailUrl: thumbnailUrl,
             sourceUrl: url,
             mediaType: 1,
             showAdAttribution: true
@@ -44,8 +99,14 @@ module.exports = {
         }
       }, { quoted: raw });
 
-    } catch (e) {
-      await sock.sendMessage(from, { text: "❌ Failed to download Spotify track. Make sure the link is a single track.", edit: loadingMsg.key });
+      await react("✅");
+
+    } catch (error) {
+      console.error("Spotify Downloader Error:", error.message);
+      await react("❌");
+      await sock.sendMessage(from, { 
+        text: `❌ *Spotify Download Failed:* We couldn't download this song. Ensure the link is public and refers to a single track.` 
+      }, { quoted: raw });
     }
   }
 };

@@ -1,48 +1,66 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //  NANCY BOT — Facebook Downloader
-//  Uses GiftedTech API (free, default key: "gifted")
+//  Uses local @renpwn/fb-downloader package to extract SD/HD MP4 video links.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const axios = require("axios");
+const getFBInfo = require("@renpwn/fb-downloader");
 
 module.exports = {
   name: "facebook",
-  aliases: ["fb", "fbdl"],
+  aliases: ["fb", "fbdl", "fbvideo"],
   category: "downloader",
-  description: "Download Facebook Reels and Videos.",
+  description: "Download public Facebook videos and reels.",
+  usage: ".facebook <url>",
+  example: ".facebook https://www.facebook.com/watch?v=272591278381388",
+
   async execute(sock, m, args, config) {
     const from = m.chatId || m.raw?.key?.remoteJid;
     const raw = m.raw || m;
     const url = args[0];
-    if (!url) return sock.sendMessage(from, { text: "❌ Please provide a Facebook URL.\n\n*Usage:* `.facebook <url>`" }, { quoted: raw });
 
-    const loadingMsg = await sock.sendMessage(from, { text: "📘 *Fetching Facebook Media...*" }, { quoted: raw });
-    const frames = ["🔹 [□□□□□□□□□□]", "🔹 [■■■□□□□□□□]", "🔹 [■■■■■■□□□□]", "🔹 [■■■■■■■■■□]", "✅ *Ready!*"];
+    if (!url) {
+      return sock.sendMessage(from, { text: "❌ Please provide a Facebook video or reel URL.\n\n*Usage:* `.facebook <url>`" }, { quoted: raw });
+    }
 
-    const animate = async () => {
-      for (let i = 0; i < frames.length - 1; i++) {
-        await new Promise(r => setTimeout(r, 300));
-        await sock.sendMessage(from, { text: frames[i], edit: loadingMsg.key });
-      }
+    const react = async (emoji) => {
+      await sock.sendMessage(from, { react: { text: emoji, key: raw.key } }).catch(() => {});
     };
-    animate();
+
+    await react("⏳");
+    const loadingMsg = await sock.sendMessage(from, { text: "📥 *Scraping Facebook video info...*" }, { quoted: raw });
 
     try {
-      const { data } = await axios.get(`https://api.giftedtech.co.ke/api/download/facebookv3?apikey=${config.GIFTED_API_KEY}&url=${encodeURIComponent(url)}`, { timeout: 60000 });
+      const result = await getFBInfo(url);
 
-      if (!data || data.status !== 200 || !data.result) throw new Error("Invalid API response");
+      if (!result || (!result.hd && !result.sd)) {
+        throw new Error("No download link found for this video.");
+      }
 
-      const result = data.result;
+      // Prioritize HD stream, fallback to SD stream
+      const downloadUrl = result.hd || result.sd;
+      const title = result.title || "Facebook Video";
+
+      await sock.sendMessage(from, { text: "✅ *Video Found!* Downloading...", edit: loadingMsg.key });
+      await react("🎬");
+
       const caption = `*乂 FACEBOOK DOWNLOADER 乂*\n\n` +
-        `📦 *File:* ${result.filename || "facebook_video.mp4"}\n\n` +
+        `📌 *Title:* ${title}\n` +
+        `📊 *Quality:* ${result.hd ? "HD" : "SD"}\n\n` +
         `_Downloaded via ${config.BOT_NAME}_`;
 
-      await sock.sendMessage(from, { text: "✅ *Media Found!* Sending video...", edit: loadingMsg.key });
-      await sock.sendMessage(from, { react: { text: "🎬", key: raw.key } });
-      await sock.sendMessage(from, { video: { url: result.download_url }, caption }, { quoted: raw });
+      await sock.sendMessage(from, {
+        video: { url: downloadUrl },
+        caption
+      }, { quoted: raw });
+
+      await react("✅");
 
     } catch (error) {
-      await sock.sendMessage(from, { text: "❌ Failed to download Facebook video. Check the link and try again.", edit: loadingMsg.key });
+      console.error("Facebook Downloader Error:", error.message);
+      await react("❌");
+      await sock.sendMessage(from, { 
+        text: `❌ *Facebook Download Failed:* We couldn't download this video. Ensure the video is public and the link is correct.` 
+      }, { quoted: raw });
     }
   }
 };
