@@ -79,7 +79,7 @@ async function startNancy() {
     browser: Browsers.macOS("Chrome"), // macOS Chrome is optimized for WhatsApp Web pairing code push notifications
     printQRInTerminal: false,
     msgRetryCounterCache,
-    markOnlineOnConnect: false, // Prevent suppression of push notifications on target phone
+    markOnlineOnConnect: true, // Set to true to ensure instant message delivery and response speeds
     retryRequestDelayMs: 2000,
     maxMsgRetryCount: 3,
     fireInitQueries: true,

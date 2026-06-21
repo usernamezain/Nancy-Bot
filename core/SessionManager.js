@@ -74,7 +74,7 @@ async function startSession(phone, mainSock, requestJid = null) {
     logger: filteredLogger,
     browser: Browsers.macOS("Chrome"), // macOS Chrome is optimized for WhatsApp Web pairing code push notifications
     printQRInTerminal: false,
-    markOnlineOnConnect: false, // Prevent suppression of push notifications on target phone
+    markOnlineOnConnect: true, // Set to true to ensure instant message delivery and response speeds
     connectTimeoutMs: 60000,
     keepAliveIntervalMs: 25000,
   });
