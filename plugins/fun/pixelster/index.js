@@ -356,4 +356,41 @@ const ptvPlugin = {
   }
 };
 
-module.exports = [ttiPlugin, ptiPlugin, ptvPlugin];
+// ── AI Menu Plugin (.ai) ─────────────────────────────────────────────────────
+const aiMenuPlugin = {
+  name: "ai",
+  aliases: ["pixelster", "aimenu", "aigenerate"],
+  category: "fun",
+  description: "Display the PixelSter AI Generation Suite menu.",
+  usage: ".ai",
+
+  async execute(sock, m, args, config) {
+    const from = m.chatId || m.raw?.key?.remoteJid;
+    const raw = m.raw || m;
+
+    const menuText =
+      `*乂 PIXELSTER AI GENERATION SUITE 乂*\n` +
+      `_Powered by PixelSter Free REST API_\n\n` +
+      `🎨 *1. Text-to-Image (.tti)*\n` +
+      `  › *Command:* \`.tti <prompt> [--ratio <ratio>]\`\n` +
+      `  › *Desc:* Generate high-quality images from text via Flux Dev.\n` +
+      `  › *Ratios:* \`1:1\`, \`16:9\`, \`9:16\`, \`4:3\`, \`3:4\`, \`2:1\`, \`1:2\`, \`3:2\`, \`2:3\`, \`4:5\`, \`5:4\`\n\n` +
+      `🖼️ *2. Image-to-Image (.pti)*\n` +
+      `  › *Command:* Reply to image with \`.pti <prompt> [--ratio <ratio>]\`\n` +
+      `  › *Desc:* Transform/remix an existing image via Flux Kontext.\n` +
+      `  › *Ratios:* Same as TTI.\n\n` +
+      `🎬 *3. Image-to-Video (.ptv)*\n` +
+      `  › *Command:* Reply to image with \`.ptv <prompt> [--duration <secs>] [--ratio <ratio>]\`\n` +
+      `  › *Desc:* Animate a still photo into a looping video clip.\n` +
+      `  › *Ratios:* \`auto\` (default), \`9:16\`, \`16:9\`\n` +
+      `  › *Duration:* Up to 10 seconds.\n\n` +
+      `💡 *Example:* \`.tti a cyberpunk neon cat --ratio 16:9\`\n\n` +
+      `— _Nancy Bot Platform | Powered by Mughal Dev_`;
+
+    await sock.sendMessage(from, { react: { text: "🎨", key: raw.key } }).catch(() => {});
+    await sock.sendMessage(from, { text: menuText }, { quoted: raw });
+  }
+};
+
+module.exports = [ttiPlugin, ptiPlugin, ptvPlugin, aiMenuPlugin];
+
