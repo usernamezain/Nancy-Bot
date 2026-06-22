@@ -4,7 +4,7 @@
 //  Commands: .neko, .waifu, .hug, .pat, .kiss, etc.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const { fetchBuffer } = require("../../../lib/utils");
+const { fetchBuffer, gifToMp4 } = require("../../../lib/utils");
 const axios = require("axios");
 
 const BASE_URL = "https://nekos.best/api/v2";
@@ -120,8 +120,9 @@ module.exports = {
 
         await react("✅");
         if (isGif) {
+          const mp4Buffer = await gifToMp4(mediaBuffer);
           await sock.sendMessage(from, {
-            video: mediaBuffer,
+            video: mp4Buffer,
             gifPlayback: true,
             caption: captionText
           }, { quoted: raw });
@@ -187,8 +188,9 @@ module.exports = {
       await react(isGif ? "🎬" : "🖼️");
 
       if (isGif) {
+        const mp4Buffer = await gifToMp4(mediaBuffer);
         await sock.sendMessage(from, {
-          video: mediaBuffer,
+          video: mp4Buffer,
           gifPlayback: true,
           caption: captionText
         }, { quoted: raw });
