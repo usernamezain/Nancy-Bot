@@ -103,7 +103,10 @@ module.exports = {
         // Send a random matching result
         const result = res.data.results[Math.floor(Math.random() * res.data.results.length)];
         const isGif = result.url.toLowerCase().endsWith(".gif");
-        const mediaBuffer = await fetchBuffer(result.url, { timeout: 30000 });
+        const mediaBuffer = await fetchBuffer(result.url, {
+          headers: { "User-Agent": USER_AGENT },
+          timeout: 30000
+        });
 
         let captionText = "";
         if (result.artist_name) {
@@ -164,7 +167,10 @@ module.exports = {
 
       const result = res.data.results[0];
       const isGif = result.url.toLowerCase().endsWith(".gif");
-      const mediaBuffer = await fetchBuffer(result.url, { timeout: 30000 });
+      const mediaBuffer = await fetchBuffer(result.url, {
+        headers: { "User-Agent": USER_AGENT },
+        timeout: 30000
+      });
 
       let captionText = "";
       if (result.artist_name) {
