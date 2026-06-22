@@ -297,7 +297,7 @@ const lyricsPlugin = {
 // ── Anime Search (Jikan — MyAnimeList free API) ───────────────────────────
 const animePlugin = {
   name: "anime",
-  aliases: ["manga", "animesearch"],
+  aliases: ["animesearch"],
   category: "search",
   description: "Search for anime or manga info. (Jikan/MAL, free, no key)",
   async execute(sock, m, args, config) {
