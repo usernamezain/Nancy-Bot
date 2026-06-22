@@ -40,7 +40,10 @@ module.exports = {
       `🎬 *7. Anime Reactions (.neko)*\n` +
       `  › *Command:* \`${prefix}neko categories\` or \`${prefix}<reaction>\` (e.g. \`.hug\`, \`.pat\`)\n` +
       `  › *Desc:* Fetch anime images, waifus, and animated reaction GIFs.\n\n` +
-      `💡 *Example:* Type \`${prefix}trivia hard\` to test your brain!\n\n` +
+      `☄️ *8. Cross Universe Cards (.cu)*\n` +
+      `  › *Command:* \`${prefix}cu card <id|name>\`\n` +
+      `  › *Desc:* Search and look up cards and artwork in Cross Universe TCG.\n\n` +
+      `💡 *Example:* Type \`${prefix}cu card Pandemic Rat\` to see a card!\n\n` +
       `— _Nancy Bot Platform | Minimalist Monochrome Style_`;
 
     await sock.sendMessage(from, { react: { text: "🎮", key: raw.key } }).catch(() => {});
