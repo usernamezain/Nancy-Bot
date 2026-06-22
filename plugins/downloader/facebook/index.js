@@ -1,9 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //  NANCY BOT — Facebook Downloader
-//  Uses local @renpwn/fb-downloader package to extract SD/HD MP4 video links.
+//  Uses local @renpwn/fb-downloader package to extract SD/HD MP4 video links and downloads to buffer.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const getFBInfo = require("@renpwn/fb-downloader");
+const { fetchBuffer } = require("../../../lib/utils");
 
 module.exports = {
   name: "facebook",
@@ -43,13 +44,15 @@ module.exports = {
       await sock.sendMessage(from, { text: "✅ *Video Found!* Downloading...", edit: loadingMsg.key });
       await react("🎬");
 
+      const videoBuffer = await fetchBuffer(downloadUrl);
+
       const caption = `*乂 FACEBOOK DOWNLOADER 乂*\n\n` +
         `📌 *Title:* ${title}\n` +
         `📊 *Quality:* ${result.hd ? "HD" : "SD"}\n\n` +
         `_Downloaded via ${config.BOT_NAME}_`;
 
       await sock.sendMessage(from, {
-        video: { url: downloadUrl },
+        video: videoBuffer,
         caption
       }, { quoted: raw });
 

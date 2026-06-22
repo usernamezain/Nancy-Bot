@@ -6,6 +6,7 @@
 
 const axios = require("axios");
 const ytdl = require("@distube/ytdl-core");
+const { fetchBuffer } = require("../../../lib/utils");
 
 module.exports = {
   name: "spotify",
@@ -82,9 +83,11 @@ module.exports = {
       await sock.sendMessage(from, { text: "✅ *Audio downloaded!* Sending MP3...", edit: loadingMsg.key });
       await react("🎵");
 
+      const audioBuffer = await fetchBuffer(bestAudio.url);
+
       // 4. Send audio file to WhatsApp
       await sock.sendMessage(from, {
-        audio: { url: bestAudio.url },
+        audio: audioBuffer,
         mimetype: "audio/mpeg",
         fileName: `${trackTitle} - ${artistName}.mp3`,
         contextInfo: {

@@ -20,10 +20,12 @@ const config = require("../config");
 const { User } = require("../lib/db/master");
 const { Op } = require("sequelize");
 const { filteredLogger } = require("../lib/logger");
+const { getMessageTimestamp } = require("../lib/utils");
 
 // Active sockets map: phone -> WASocket instance
 const activeSessions = new Map();
 const reconnectCounters = new Map();
+let currentMainSock = null;
 
 /**
  * Start a user WhatsApp session
@@ -32,6 +34,7 @@ const reconnectCounters = new Map();
  * @param {string} [requestJid] JID of the chat where pairing was requested
  */
 async function startSession(phone, mainSock, requestJid = null) {
+  if (mainSock) currentMainSock = mainSock;
   const sessionDir = path.join(path.resolve(config.USER_SESSIONS_DIR), phone);
 
   if (activeSessions.has(phone)) {
@@ -121,9 +124,9 @@ async function startSession(phone, mainSock, requestJid = null) {
             `3. Select *Link with phone number instead* and enter the code above.\n\n` +
             `— _Powered by Mughal Dev_`;
 
-          await mainSock.sendMessage(userJid, { text: codeMsg });
+          await currentMainSock.sendMessage(userJid, { text: codeMsg });
           if (requestJid && requestJid !== userJid) {
-            await mainSock.sendMessage(requestJid, { text: codeMsg }).catch(() => {});
+            await currentMainSock.sendMessage(requestJid, { text: codeMsg }).catch(() => {});
           }
           return;
         } catch (err) {
@@ -171,7 +174,7 @@ async function startSession(phone, mainSock, requestJid = null) {
         
         // Notify user
         const userJid = `${phone}@s.whatsapp.net`;
-        await mainSock.sendMessage(userJid, {
+        await currentMainSock.sendMessage(userJid, {
           text: `⚠️ *Nancy Bot — Session Disconnected*\n\nYour session was logged out or expired. If you wish to reconnect, request a new pairing code.\n\n— _Powered by Mughal Dev_`
         }).catch(() => {});
         return;
@@ -183,7 +186,7 @@ async function startSession(phone, mainSock, requestJid = null) {
         const delayMs = Math.min(config.RECONNECT_BASE_MS * Math.pow(2, tries - 1), config.RECONNECT_MAX_MS);
 
         console.log(`[SESSION RECONNECT] Retrying connection for ${phone} in ${delayMs / 1000}s (Attempt ${tries})...`);
-        setTimeout(() => startSession(phone, mainSock), delayMs);
+        setTimeout(() => startSession(phone, currentMainSock), delayMs);
       }
     } else if (connection === "open") {
       reconnectCounters.set(phone, 0);
@@ -207,6 +210,17 @@ async function startSession(phone, mainSock, requestJid = null) {
     if (m.type !== "notify") return;
     for (const msg of m.messages) {
       if (!msg.message) continue;
+      // Filter out messages older than 2 minutes to prevent replying to old offline messages
+      const msgTime = getMessageTimestamp(msg);
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (msgTime) {
+        const age = nowSec - msgTime;
+        if (age > 120) {
+          const formattedTime = new Date(msgTime * 1000).toLocaleTimeString();
+          console.log(`[SYNC-SKIP-USER] Skipping old offline message for ${phone} (Age: ${age}s | Sent: ${formattedTime})`);
+          continue;
+        }
+      }
       const { handleUserMessage } = require("../handler/UserHandler");
       await handleUserMessage(sock, msg, phone).catch((err) => {
         console.error(`[USER HANDLER ERROR] Phone: ${phone} |`, err);
@@ -220,6 +234,7 @@ async function startSession(phone, mainSock, requestJid = null) {
  * @param {import("@whiskeysockets/baileys").WASocket} mainSock 
  */
 async function restoreAllSessions(mainSock) {
+  if (mainSock) currentMainSock = mainSock;
   try {
     const userSessionsDir = path.resolve(config.USER_SESSIONS_DIR);
     if (!fs.existsSync(userSessionsDir)) {
@@ -230,9 +245,17 @@ async function restoreAllSessions(mainSock) {
     const dirs = await fs.readdir(userSessionsDir);
     console.log(`[SESSION RESTORE] Scanning sessions directory. Found ${dirs.length} items.`);
 
+    const { jidNormalizedUser } = require("@whiskeysockets/baileys");
+    const botNumber = mainSock?.user?.id ? jidNormalizedUser(mainSock.user.id).split("@")[0] : null;
+
     for (const d of dirs) {
       // Skip main session directory and non-numeric session folders
       if (d === "nancy_main" || !/^\d+$/.test(d)) continue;
+
+      if (botNumber && d === botNumber) {
+        console.log(`[SESSION RESTORE] Skipping sub-session restore for main bot number: ${d}`);
+        continue;
+      }
 
       const credsPath = path.join(userSessionsDir, d, "creds.json");
       if (fs.existsSync(credsPath)) {

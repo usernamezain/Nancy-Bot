@@ -206,6 +206,11 @@ async function handleMasterMessage(sock, m) {
           }, { quoted: m });
         }
 
+        const botNumber = jidNormalizedUser(sock.user.id).split("@")[0];
+        if (targetPhone === botNumber) {
+          return sock.sendMessage(from, { text: "❌ You cannot pair the main bot number as a sub-session." }, { quoted: m });
+        }
+
         // Save target paired phone to master DB for restoration on boot
         user.pairedPhone = targetPhone;
         await user.save();

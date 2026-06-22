@@ -1,9 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //  NANCY BOT — SoundCloud Downloader
-//  Uses the free AHM7xMakki Universal Downloader API to extract SoundCloud audio.
+//  Uses the local btch-downloader package and fetchBuffer to extract SoundCloud audio.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const axios = require("axios");
+const btch = require("btch-downloader");
+const { fetchBuffer } = require("../../../lib/utils");
 
 module.exports = {
   name: "soundcloud",
@@ -30,23 +31,27 @@ module.exports = {
     const loadingMsg = await sock.sendMessage(from, { text: "🟠 *Fetching SoundCloud audio...*" }, { quoted: raw });
 
     try {
-      const baseApi = process.env.AHM7XMAKKI_API_BASE || "https://ahm7xmakki.com/api";
-      const { data } = await axios.get(`${baseApi}/alldl?url=${encodeURIComponent(url)}`, { timeout: 60000 });
+      const scResult = await btch.soundcloud(url);
+      if (!scResult || !scResult.status || !scResult.result) {
+        throw new Error("No media results found for this track.");
+      }
 
-      // Extract properties from response
-      const downloadUrl = data.audioUrl || data.result?.audioUrl || data.result?.downloadUrl || data.downloadUrl || data.url || data.result?.url;
-      const title = data.title || data.result?.title || "SoundCloud Track";
-      const thumbnail = data.imageUrl || data.result?.imageUrl || data.image || data.result?.image || "";
+      const track = scResult.result;
+      const downloadUrl = track.downloadMp3 || track.audio || track.url;
+      const title = track.title || "SoundCloud Track";
+      const thumbnail = track.thumbnail || "";
 
       if (!downloadUrl) {
         throw new Error("No download link returned.");
       }
 
-      await sock.sendMessage(from, { text: `✅ *Track Found!* Sending MP3: ${title}`, edit: loadingMsg.key });
+      await sock.sendMessage(from, { text: `✅ *Track Found!* Downloading MP3: ${title}`, edit: loadingMsg.key });
       await react("🎵");
 
+      const audioBuffer = await fetchBuffer(downloadUrl);
+
       await sock.sendMessage(from, {
-        audio: { url: downloadUrl },
+        audio: audioBuffer,
         mimetype: "audio/mpeg",
         fileName: `${title}.mp3`,
         contextInfo: {

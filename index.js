@@ -33,6 +33,7 @@ setupNoiseFilter();
 
 const { handleMasterMessage } = require("./handler/MasterHandler");
 const { initDatabase } = require("./lib/db/master");
+const { getMessageTimestamp } = require("./lib/utils");
 
 
 // Message retry cache
@@ -231,6 +232,17 @@ async function startNancy() {
   sock.ev.on("messages.upsert", async (m) => {
     if (m.type !== "notify") return;
     for (const msg of m.messages) {
+      // Filter out messages older than 2 minutes to prevent replying to old offline messages
+      const msgTime = getMessageTimestamp(msg);
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (msgTime) {
+        const age = nowSec - msgTime;
+        if (age > 120) {
+          const formattedTime = new Date(msgTime * 1000).toLocaleTimeString();
+          console.log(`\x1b[90m[SYNC-SKIP]\x1b[0m Skipping old offline message (Age: ${age}s | Sent: ${formattedTime})`);
+          continue;
+        }
+      }
       await handleMasterMessage(sock, msg).catch((err) => {
         console.error("\x1b[31m[ERROR]\x1b[0m Error in master message handler:", err);
       });

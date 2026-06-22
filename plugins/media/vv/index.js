@@ -7,7 +7,7 @@ const { downloadContentFromMessage } = require("@whiskeysockets/baileys");
 
 module.exports = {
   name: "vv",
-  aliases: ["viewonce", "reveal", "open"],
+  aliases: ["viewonce", "reveal"],
   category: "media",
   description: "Reveal a view-once image or video sent by someone.",
 
