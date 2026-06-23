@@ -1,9 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //  NANCY BOT — Play Command (.play / .song / .music)
 //  Searches YouTube for a query, extracts the best match, resolves the direct
-//  download stream using btch-downloader, and sends it as a WhatsApp audio message.
+//  download stream using btch-downloader, falling back to @distube/ytdl-core.
 // ─────────────────────────────────────────────────────────────────────────────
 
+const ytdl = require("@distube/ytdl-core");
 const btch = require("btch-downloader");
 const { fetchBuffer } = require("../../../lib/utils");
 
@@ -45,26 +46,51 @@ module.exports = {
 
       const targetVideo = videos[0];
       const videoUrl = targetVideo.url;
-      const title = targetVideo.title || "YouTube Audio";
-      const channel = targetVideo.author?.name || "Unknown Channel";
+      let title = targetVideo.title || "YouTube Audio";
+      let channel = targetVideo.author?.name || "Unknown Channel";
       const duration = targetVideo.timestamp || targetVideo.duration?.timestamp || "0:00";
-      const thumbnail = targetVideo.image || targetVideo.thumbnail || "";
+      let thumbnail = targetVideo.image || targetVideo.thumbnail || "";
 
       await sock.sendMessage(from, { text: `🎵 *Song found:* _${title}_\n📥 Resolving direct download links...`, edit: loadingMsg.key });
       await react("📥");
 
-      // 2. Fetch direct MP3 download URL from btch-downloader
-      const downloadRes = await btch.youtube(videoUrl);
-      if (!downloadRes || !downloadRes.status || !downloadRes.mp3) {
-        throw new Error("Could not extract a direct audio download stream from the source.");
+      let audioBuffer = null;
+
+      // 2. Try fetching direct MP3 download URL from btch-downloader
+      try {
+        const downloadRes = await btch.youtube(videoUrl);
+        if (downloadRes && downloadRes.status && downloadRes.mp3) {
+          audioBuffer = await fetchBuffer(downloadRes.mp3);
+          title = downloadRes.title || title;
+          channel = downloadRes.author || channel;
+          thumbnail = downloadRes.thumbnail || thumbnail;
+        }
+      } catch (btchErr) {
+        console.warn("[play] btch.youtube failed, falling back to ytdl-core:", btchErr.message);
       }
 
-      const mp3Url = downloadRes.mp3;
+      // 3. Fallback: ytdl-core resolution
+      if (!audioBuffer) {
+        if (!ytdl.validateURL(videoUrl)) {
+          throw new Error("Invalid YouTube URL matched from search.");
+        }
+        const info = await ytdl.getInfo(videoUrl);
+        const bestAudio = ytdl.chooseFormat(info.formats, { filter: "audioonly", quality: "highestaudio" });
+        if (!bestAudio) {
+          throw new Error("No compatible audio format found via fallback downloader.");
+        }
+        audioBuffer = await fetchBuffer(bestAudio.url);
+        title = info.videoDetails.title || title;
+        channel = info.videoDetails.author?.name || channel;
+        thumbnail = info.videoDetails.thumbnails?.[0]?.url || thumbnail;
+      }
+
+      if (!audioBuffer || audioBuffer.length === 0) {
+        throw new Error("Resolved audio file stream is empty.");
+      }
+
       await sock.sendMessage(from, { text: "✅ *Download Ready!* Fetching audio stream and sending MP3...", edit: loadingMsg.key });
       await react("🎵");
-
-      // 3. Download audio file into a buffer
-      const audioBuffer = await fetchBuffer(mp3Url);
 
       // 4. Send audio document to WhatsApp
       await sock.sendMessage(from, {

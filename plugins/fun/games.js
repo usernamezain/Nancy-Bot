@@ -1,12 +1,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //  NANCY BOT — Games & Interactive Command Menu
 //  Displays all interactive games, trivia, and entertainment command suites.
-//  Commands: .games, .play, .gamemenu
+//  Commands: .games, .gamemenu
 // ─────────────────────────────────────────────────────────────────────────────
 
 module.exports = {
   name: "games",
-  aliases: ["play", "gamemenu", "game"],
+  aliases: ["gamemenu", "game"],
   category: "fun",
   description: "Display the Games & Entertainment command menu.",
   usage: ".games",
