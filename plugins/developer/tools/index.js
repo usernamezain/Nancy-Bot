@@ -46,59 +46,6 @@ const dnsPlugin = {
   }
 };
 
-// ── GitHub User/Repo ──────────────────────────────────────────────────────
-const githubPlugin = {
-  name: "github",
-  aliases: ["gh", "repo", "gitrepo"],
-  category: "developer",
-  description: "Search for a GitHub user or repository.",
-  async execute(sock, m, args) {
-    const from = m.chatId || m.raw?.key?.remoteJid;
-    const raw = m.raw || m;
-    const query = args[0];
-    if (!query) {
-      return sock.sendMessage(from, {
-        text: "🐙 *GitHub Search*\n\n*Usage:*\n• `.github <username>`\n• `.github <username>/<repo>`\n\n*Example:* `.github ZainMughal`"
-      }, { quoted: raw });
-    }
-
-    try {
-      await sock.sendMessage(from, { react: { text: "🔍", key: raw.key } });
-      let text = "", imageUrl = "";
-
-      if (query.includes("/")) {
-        const { data } = await axios.get(`https://api.github.com/repos/${query}`);
-        text = `*乂 GITHUB REPO 乂*\n\n`;
-        text += `📛 *Name:* ${data.name}\n`;
-        text += `⭐ *Stars:* ${data.stargazers_count.toLocaleString()}\n`;
-        text += `🍴 *Forks:* ${data.forks_count.toLocaleString()}\n`;
-        text += `🕒 *Created:* ${moment(data.created_at).format("DD/MM/YY")}\n`;
-        text += `🔗 *URL:* ${data.html_url}`;
-        imageUrl = data.owner.avatar_url;
-      } else {
-        const { data } = await axios.get(`https://api.github.com/users/${query}`);
-        text = `*乂 GITHUB USER 乂*\n\n`;
-        text += `👤 *Username:* ${data.login}\n`;
-        text += `📛 *Name:* ${data.name || "N/A"}\n`;
-        text += `📝 *Bio:* ${data.bio || "No bio."}\n`;
-        text += `📦 *Public Repos:* ${data.public_repos}\n`;
-        text += `👥 *Followers:* ${data.followers.toLocaleString()}\n`;
-        text += `🔗 *Profile:* ${data.html_url}`;
-        imageUrl = data.avatar_url;
-      }
-
-      await sock.sendMessage(from, { react: { text: "✅", key: raw.key } });
-      if (imageUrl) {
-        await sock.sendMessage(from, { image: { url: imageUrl }, caption: text }, { quoted: raw });
-      } else {
-        await sock.sendMessage(from, { text }, { quoted: raw });
-      }
-    } catch (error) {
-      await sock.sendMessage(from, { react: { text: "❌", key: raw.key } });
-      await sock.sendMessage(from, { text: `❌ ${query.includes("/") ? "Repository" : "User"} *${query}* not found.` }, { quoted: raw });
-    }
-  }
-};
 
 // ── NPM Package Search ────────────────────────────────────────────────────
 const npmPlugin = {
@@ -258,4 +205,4 @@ const compilePlugin = {
   }
 };
 
-module.exports = [dnsPlugin, githubPlugin, npmPlugin, stackPlugin, httpStatusPlugin, compilePlugin];
+module.exports = [dnsPlugin, npmPlugin, stackPlugin, httpStatusPlugin, compilePlugin];
