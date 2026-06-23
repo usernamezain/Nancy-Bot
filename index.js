@@ -248,6 +248,8 @@ async function startNancy() {
 
   sock.ev.on("messages.upsert", async (m) => {
     if (m.type !== "notify") return;
+    const { saveIncomingMessage } = require("./lib/messageHelper");
+
     for (const msg of m.messages) {
       if (!msg.message) continue;
       if (msg.key.remoteJid === "status@broadcast") continue; // Discard WhatsApp status updates
@@ -258,15 +260,16 @@ async function startNancy() {
       }
       processedMsgCache.set(msgId, true);
 
+      // Save message to SQLite database for anti-delete/auditing
+      await saveIncomingMessage(sock, msg).catch(() => {});
+
       // Filter out messages older than 10 minutes to prevent replying to old offline messages
       const msgTime = getMessageTimestamp(msg);
       const nowSec = Math.floor(Date.now() / 1000);
       if (msgTime) {
         const age = nowSec - msgTime;
         if (age > 600) {
-          const formattedTime = new Date(msgTime * 1000).toLocaleTimeString();
-          console.log(`\x1b[90m[SYNC-SKIP]\x1b[0m Skipping old offline message (Age: ${age}s | Sent: ${formattedTime})`);
-          continue;
+          continue; // Quietly skip old offline messages
         }
       }
       await handleMasterMessage(sock, msg).catch((err) => {
