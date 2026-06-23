@@ -59,10 +59,11 @@ async function handleMasterMessage(sock, m) {
     default_expiry_days: 30
   }));
 
+  const timeStr = new Date().toLocaleTimeString();
+
   // Precise Logging of Incoming Messages
   const logText = getMsgDescription(m, body);
   if (logText && logText !== "[System/Other]") {
-    const timeStr = new Date().toLocaleTimeString();
     const chatName = isGroup ? `Group: ${from}` : (isNewsletter ? `Channel: ${from}` : "Private DM");
     console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[35m[INCOMING MAIN]\x1b[0m ${chatName} | Sender: @${senderNumber} | Text: "${logText}" | fromMe: ${fromMe}`);
   }
