@@ -64,6 +64,13 @@ async function handleMasterMessage(sock, m) {
   const chatName = isGroup ? `Group: ${from}` : (isNewsletter ? `Channel: ${from}` : "Private DM");
   console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[35m[INCOMING MAIN]\x1b[0m ${chatName} | Sender: @${senderNumber} | Text: "${body.replace(/\n/g, " ")}" | fromMe: ${fromMe}`);
 
+  // 🛡️ Group Anti-Link check
+  if (isGroup && body) {
+    const { handleIncomingAntilink } = require("../lib/antilinkHelper");
+    const wasHandled = await handleIncomingAntilink(sock, m, body, isOwner);
+    if (wasHandled) return; // Halt further processing if message was deleted/handled
+  }
+
   const prefix = config.PREFIX;
   const isCommand = body.startsWith(prefix);
 

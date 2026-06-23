@@ -43,7 +43,10 @@ module.exports = {
       `☄️ *8. Cross Universe Cards (.cu)*\n` +
       `  › *Command:* \`${prefix}cu card <id|name>\`\n` +
       `  › *Desc:* Search and look up cards and artwork in Cross Universe TCG.\n\n` +
-      `💡 *Example:* Type \`${prefix}cu card Pandemic Rat\` to see a card!\n\n` +
+      `🐉 *9. Monster Hunter World (.mhw)*\n` +
+      `  › *Command:* \`${prefix}mhw monster <id|name>\`\n` +
+      `  › *Desc:* Query monsters, weapons, armor, locations, and ailments from Monster Hunter World.\n\n` +
+      `💡 *Example:* Type \`${prefix}mhw monster Rathalos\` or \`${prefix}cu card Pandemic Rat\`!\n\n` +
       `— _Nancy Bot Platform | Minimalist Monochrome Style_`;
 
     await sock.sendMessage(from, { react: { text: "🎮", key: raw.key } }).catch(() => {});

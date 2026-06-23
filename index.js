@@ -287,6 +287,7 @@ process.on("uncaughtException", (err) => {
   if (isTransient(err)) return;
   console.error("\x1b[31m[FATAL]\x1b[0m Uncaught Exception:", err.message);
   if (err.stack) console.error(err.stack);
+  process.exit(1);
 });
 
 startNancy().catch((err) => console.error("Startup Failure:", err));
