@@ -222,6 +222,7 @@ async function startSession(phone, mainSock, requestJid = null) {
     if (m.type !== "notify") return;
     for (const msg of m.messages) {
       if (!msg.message) continue;
+      if (msg.key.remoteJid === "status@broadcast") continue; // Discard WhatsApp status updates
 
       const msgId = msg.key.id;
       if (processedMsgCache.has(msgId)) {

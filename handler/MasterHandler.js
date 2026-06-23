@@ -12,7 +12,7 @@ const config = require("../config");
 const { User } = require("../lib/db/master");
 const SessionManager = require("../core/SessionManager");
 const { plugins } = require("../core/PluginLoader");
-const { normalizeMessage } = require("../lib/utils");
+const { normalizeMessage, getMsgDescription } = require("../lib/utils");
 const settingsPath = path.join(__dirname, "../settings.json");
 
 // Cache to prevent spamming welcome/private messages to users
@@ -62,7 +62,8 @@ async function handleMasterMessage(sock, m) {
   // Precise Logging of Incoming Messages
   const timeStr = new Date().toLocaleTimeString();
   const chatName = isGroup ? `Group: ${from}` : (isNewsletter ? `Channel: ${from}` : "Private DM");
-  console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[35m[INCOMING MAIN]\x1b[0m ${chatName} | Sender: @${senderNumber} | Text: "${body.replace(/\n/g, " ")}" | fromMe: ${fromMe}`);
+  const logText = getMsgDescription(m, body);
+  console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[35m[INCOMING MAIN]\x1b[0m ${chatName} | Sender: @${senderNumber} | Text: "${logText}" | fromMe: ${fromMe}`);
 
   // 🛡️ Group Anti-Link check
   if (isGroup && body) {
@@ -85,17 +86,6 @@ async function handleMasterMessage(sock, m) {
 
   // 🔒 Private mode check: if closed, block if not owner, not active user, and not register command
   if (!settings.open_mode && !isOwner && !isActiveUser && !isRegisterCommand) {
-    // If not owner, bot is private. We only greet in DM (avoid channel/group spam).
-    if (!isGroup && !isNewsletter && !greetedUsers.has(sender)) {
-      greetedUsers.set(sender, true);
-      const privateMsg = 
-        `🤍 *Nancy Bot — Private Service*\n\n` +
-        `Hello! Nancy is currently set to *private mode* by the owner.\n` +
-        `Only approved users can access this bot.\n\n` +
-        `👉 Send \`.register\` to submit an access request to the owner.\n\n` +
-        `— _Powered by Mughal Dev_`;
-      await sock.sendMessage(from, { text: privateMsg }).catch(() => {});
-    }
     return;
   }
 
