@@ -230,12 +230,12 @@ async function startSession(phone, mainSock, requestJid = null) {
       }
       processedMsgCache.set(msgId, true);
 
-      // Filter out messages older than 2 minutes to prevent replying to old offline messages
+      // Filter out messages older than 10 minutes to prevent replying to old offline messages
       const msgTime = getMessageTimestamp(msg);
       const nowSec = Math.floor(Date.now() / 1000);
       if (msgTime) {
         const age = nowSec - msgTime;
-        if (age > 120) {
+        if (age > 600) {
           const formattedTime = new Date(msgTime * 1000).toLocaleTimeString();
           console.log(`[SYNC-SKIP-USER] Skipping old offline message for ${phone} (Age: ${age}s | Sent: ${formattedTime})`);
           continue;
