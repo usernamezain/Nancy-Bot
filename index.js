@@ -218,18 +218,29 @@ async function startNancy() {
         const ownerJid = config.OWNER_NUMBER.includes("@") 
           ? config.OWNER_NUMBER 
           : `${config.OWNER_NUMBER}@s.whatsapp.net`;
+        const userId = jidNormalizedUser(sock.user.id);
+
+        const startupText = `🤍 *Nancy Bot is Connected!*\n\n` +
+                            `• *Status:* Online\n` +
+                            `• *Session Name:* nancy_main\n` +
+                            `• *Uptime:* Just started\n\n` +
+                            `— _Powered by Mughal Dev_`;
 
         try {
-          await sock.sendMessage(ownerJid, {
-            text: `🤍 *Nancy Bot is Connected!*\n\n` +
-                  `• *Status:* Online\n` +
-                  `• *Session Name:* nancy_main\n` +
-                  `• *Uptime:* Just started\n\n` +
-                  `— _Powered by Mughal Dev_`
-          });
+          await sock.sendMessage(ownerJid, { text: startupText });
           console.log("\x1b[32m%s\x1b[0m", "Startup notification sent to owner successfully.");
         } catch (e) {
-          console.log("\x1b[33m%s\x1b[0m", `[WARN] Failed to send startup message: ${e.message}`);
+          console.log("\x1b[33m%s\x1b[0m", `[WARN] Failed to send startup message to owner: ${e.message}`);
+        }
+
+        // Send to actively paired number if different from configured owner JID
+        if (userId !== ownerJid) {
+          try {
+            await sock.sendMessage(userId, { text: startupText });
+            console.log("\x1b[32m%s\x1b[0m", "Startup notification sent to actively paired user successfully.");
+          } catch (e) {
+            console.log("\x1b[33m%s\x1b[0m", `[WARN] Failed to send startup message to paired user: ${e.message}`);
+          }
         }
       }
     }
