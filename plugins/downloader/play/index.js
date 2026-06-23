@@ -1,0 +1,95 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  NANCY BOT — Play Command (.play / .song / .music)
+//  Searches YouTube for a query, extracts the best match, resolves the direct
+//  download stream using btch-downloader, and sends it as a WhatsApp audio message.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const btch = require("btch-downloader");
+const { fetchBuffer } = require("../../../lib/utils");
+
+module.exports = {
+  name: "play",
+  aliases: ["song", "music"],
+  category: "downloader",
+  description: "Search and download any music/audio track from YouTube.",
+  usage: ".play <song_name_or_query>",
+  example: ".play alan walker faded",
+
+  async execute(sock, m, args, config) {
+    const from = m.chatId || m.raw?.key?.remoteJid;
+    const raw = m.raw || m;
+    const query = args.join(" ").trim();
+
+    if (!query) {
+      return sock.sendMessage(from, { text: "❌ Please provide a song name or search query.\n\n*Usage:* `.play <song name>`" }, { quoted: raw });
+    }
+
+    const react = async (emoji) => {
+      await sock.sendMessage(from, { react: { text: emoji, key: raw.key } }).catch(() => {});
+    };
+
+    await react("⏳");
+    const loadingMsg = await sock.sendMessage(from, { text: `🔍 Searching YouTube for *"${query}"*...` }, { quoted: raw });
+
+    try {
+      // 1. Search YouTube for matching video
+      const searchRes = await btch.yts(query);
+      if (!searchRes || !searchRes.status || !searchRes.result || !searchRes.result.all) {
+        throw new Error("No search results returned from YouTube search API.");
+      }
+
+      const videos = searchRes.result.all.filter(item => item.type === "video");
+      if (videos.length === 0) {
+        throw new Error("No videos matching the search query were found.");
+      }
+
+      const targetVideo = videos[0];
+      const videoUrl = targetVideo.url;
+      const title = targetVideo.title || "YouTube Audio";
+      const channel = targetVideo.author?.name || "Unknown Channel";
+      const duration = targetVideo.timestamp || targetVideo.duration?.timestamp || "0:00";
+      const thumbnail = targetVideo.image || targetVideo.thumbnail || "";
+
+      await sock.sendMessage(from, { text: `🎵 *Song found:* _${title}_\n📥 Resolving direct download links...`, edit: loadingMsg.key });
+      await react("📥");
+
+      // 2. Fetch direct MP3 download URL from btch-downloader
+      const downloadRes = await btch.youtube(videoUrl);
+      if (!downloadRes || !downloadRes.status || !downloadRes.mp3) {
+        throw new Error("Could not extract a direct audio download stream from the source.");
+      }
+
+      const mp3Url = downloadRes.mp3;
+      await sock.sendMessage(from, { text: "✅ *Download Ready!* Fetching audio stream and sending MP3...", edit: loadingMsg.key });
+      await react("🎵");
+
+      // 3. Download audio file into a buffer
+      const audioBuffer = await fetchBuffer(mp3Url);
+
+      // 4. Send audio document to WhatsApp
+      await sock.sendMessage(from, {
+        audio: audioBuffer,
+        mimetype: "audio/mpeg",
+        fileName: `${title}.mp3`,
+        contextInfo: {
+          externalAdReply: {
+            title: title,
+            body: `Channel: ${channel} | Duration: ${duration}`,
+            thumbnailUrl: thumbnail,
+            sourceUrl: videoUrl,
+            mediaType: 1,
+            showAdAttribution: true
+          }
+        }
+      }, { quoted: raw });
+
+      await react("✅");
+      await sock.sendMessage(from, { delete: loadingMsg.key }).catch(() => {});
+
+    } catch (err) {
+      console.error("Play Command Error:", err.message);
+      await react("❌");
+      await sock.sendMessage(from, { text: `❌ *Download Failed:* ${err.message || "An unexpected error occurred."}`, edit: loadingMsg.key });
+    }
+  }
+};
