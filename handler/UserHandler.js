@@ -29,6 +29,14 @@ async function handleUserMessage(sock, m, userPhone) {
   const from = m.key.remoteJid;
   const isGroup = from.endsWith("@g.us");
   const isNewsletter = from.endsWith("@newsletter");
+
+  // Prevent duplicate execution: Skip processing in user sub-sessions if the chat is with the main bot
+  const { getMainBotJid } = require("../core/SessionManager");
+  const mainBotJid = getMainBotJid();
+  if (mainBotJid && jidNormalizedUser(from) === jidNormalizedUser(mainBotJid)) {
+    return;
+  }
+
   const sender = isGroup ? (m.key.participant || from) : from;
   const fromMe = m.key.fromMe;
   const senderNumber = sender.split("@")[0];

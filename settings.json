@@ -1,5 +1,5 @@
 {
-    "open_mode": true,
+    "open_mode": false,
     "default_expiry_days": 30,
     "hidden_categories": [],
     "maintenance_mode": false,

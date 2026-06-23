@@ -27,6 +27,15 @@ const activeSessions = new Map();
 const reconnectCounters = new Map();
 let currentMainSock = null;
 
+// Message de-duplication cache (prevents duplicate execution of same message ID)
+const processedMsgCache = new NodeCache({ stdTTL: 600 });
+
+function getMainBotJid() {
+  const { jidNormalizedUser } = require("@whiskeysockets/baileys");
+  return currentMainSock?.user?.id ? jidNormalizedUser(currentMainSock.user.id) : null;
+}
+
+
 /**
  * Start a user WhatsApp session
  * @param {string} phone Normalized phone number (e.g. 923124030056)
@@ -78,6 +87,9 @@ async function startSession(phone, mainSock, requestJid = null) {
     browser: Browsers.macOS("Chrome"), // macOS Chrome is optimized for WhatsApp Web pairing code push notifications
     printQRInTerminal: false,
     markOnlineOnConnect: true, // Set to true to ensure instant message delivery and response speeds
+    fireInitQueries: false, // Set to false to reduce startup queries and lag
+    shouldSyncHistoryDevices: false, // Prevents loading massive device history databases
+    syncFullHistory: false, // Skip full history sync on startup
     connectTimeoutMs: 60000,
     keepAliveIntervalMs: 25000,
   });
@@ -210,6 +222,13 @@ async function startSession(phone, mainSock, requestJid = null) {
     if (m.type !== "notify") return;
     for (const msg of m.messages) {
       if (!msg.message) continue;
+
+      const msgId = msg.key.id;
+      if (processedMsgCache.has(msgId)) {
+        continue; // Skip already processed messages
+      }
+      processedMsgCache.set(msgId, true);
+
       // Filter out messages older than 2 minutes to prevent replying to old offline messages
       const msgTime = getMessageTimestamp(msg);
       const nowSec = Math.floor(Date.now() / 1000);
@@ -358,4 +377,5 @@ module.exports = {
   stopSession,
   restoreAllSessions,
   activeSessions,
+  getMainBotJid,
 };
