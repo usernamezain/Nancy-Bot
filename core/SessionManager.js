@@ -217,15 +217,21 @@ async function startSession(phone, mainSock, requestJid = null) {
 
       const userJid = `${phone}@s.whatsapp.net`;
       
-      // Send confirmation to user on successful pair/connect
-      const welcomeBackMsg = 
-        `🤍 *Nancy Private Session Connected!*\n\n` +
-        `Your personal bot instance is now active and listening to your commands.\n` +
-        `• *Prefix:* \`.\` (dot)\n` +
-        `• *Try:* \`.ping\` or \`.runtime\`\n\n` +
-        `— _Powered by Mughal Dev_`;
+      // Send confirmation to user on successful pair/connect in background (non-blocking)
+      (async () => {
+        // Wait 3 seconds for session to stabilize before sending first messages
+        await new Promise(r => setTimeout(r, 3000));
 
-      await sock.sendMessage(userJid, { text: welcomeBackMsg }).catch(() => {});
+        const welcomeBackMsg = 
+          `🤍 *Nancy Bot is Connected!*\n\n` +
+          `Your user session is active and ready to receive commands.\n\n` +
+          `• *Try:* \`.ping\` or \`.runtime\`\n\n` +
+          `— _Powered by Mughal Dev_`;
+
+        await sock.sendMessage(userJid, { text: welcomeBackMsg });
+      })().catch((err) => {
+        console.warn(`[SESSION OPEN WARNING] Failed to send welcome back message to ${phone}:`, err.message);
+      });
     }
   });
 
@@ -243,8 +249,8 @@ async function startSession(phone, mainSock, requestJid = null) {
       }
       processedMsgCache.set(msgId, true);
 
-      // Save message to SQLite database for anti-delete/auditing
-      await saveIncomingMessage(sock, msg).catch(() => {});
+      // Save message to SQLite database for anti-delete/auditing (non-blocking)
+      saveIncomingMessage(sock, msg).catch(() => {});
 
       // Filter out messages older than 10 minutes to prevent replying to old offline messages
       const msgTime = getMessageTimestamp(msg);
