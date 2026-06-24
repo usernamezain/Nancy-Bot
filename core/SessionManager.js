@@ -182,7 +182,18 @@ async function startSession(phone, mainSock, requestJid = null) {
 
       if (statusCode === DisconnectReason.loggedOut || statusCode === 401) {
         console.log(`[SESSION CLEAR] User session ${phone} logged out. Cleaning storage.`);
-        await fs.remove(sessionDir).catch(() => {});
+        sock.ev.removeAllListeners();
+        setTimeout(() => {
+          try {
+            const fsDirect = require("fs");
+            if (fsDirect.existsSync(sessionDir)) {
+              fsDirect.rmSync(sessionDir, { recursive: true, force: true });
+              console.log(`[SESSION CLEAR] User session directory for ${phone} cleaned successfully.`);
+            }
+          } catch (err) {
+            console.error(`[SESSION CLEAR ERROR] User session ${phone} sync removal failed:`, err.message);
+          }
+        }, 1500);
         
         // Notify user
         const userJid = `${phone}@s.whatsapp.net`;

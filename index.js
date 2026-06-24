@@ -182,8 +182,19 @@ async function startNancy() {
 
       if (statusCode === DisconnectReason.loggedOut || statusCode === 401) {
         console.log("\x1b[33m[SESSION CLEAR]\x1b[0m Session expired or logged out. Resetting main session directory...");
-        await fs.remove(sessionDir).catch(() => {});
-        process.exit(1);
+        sock.ev.removeAllListeners();
+        setTimeout(() => {
+          try {
+            const fsDirect = require("fs");
+            if (fsDirect.existsSync(sessionDir)) {
+              fsDirect.rmSync(sessionDir, { recursive: true, force: true });
+              console.log("[SESSION CLEAR] Main session directory cleaned successfully.");
+            }
+          } catch (err) {
+            console.error("[SESSION CLEAR ERROR] Synchronous removal failed:", err.message);
+          }
+          process.exit(1);
+        }, 1500);
       }
 
       if (shouldReconnect) {
