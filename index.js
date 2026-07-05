@@ -123,9 +123,16 @@ async function startNancy() {
   isStarting = false;
 
   // ── Handle Pairing Code Flow (Non-Interactive / Docker Safe) ────────────────
-  // BOT_NUMBER is always 923121492602 — no terminal prompt needed.
-  // The pairing code will appear in HF Space logs → copy it → enter in WhatsApp.
-  if (!sock.authState.creds.registered) {
+  // Skip pairing if creds.json already exists on disk — it means we have a
+  // pre-paired session (committed to git for HF deployment).
+  const credsFile = path.join(sessionDir, "creds.json");
+  const hasExistingSession = require("fs").existsSync(credsFile);
+
+  if (!hasExistingSession || !sock.authState.creds.registered) {
+    // Only attempt pairing if no creds file exists at all
+    if (hasExistingSession) {
+      console.log("\x1b[33m[SESSION]\x1b[0m creds.json found — skipping pairing, waiting for WhatsApp to accept session...");
+    } else {
     const cleanedNumber = config.BOT_NUMBER.replace(/[^0-9]/g, "");
     console.log("\x1b[33m%s\x1b[0m", `\n--- Pairing Code Verification | Number: ${cleanedNumber} ---`);
 
@@ -171,6 +178,7 @@ async function startNancy() {
         await requestWithRetry();
       }
     }, 8000);
+    }
   }
 
   sock.ev.on("creds.update", saveCreds);
