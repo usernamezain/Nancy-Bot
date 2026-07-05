@@ -12,6 +12,9 @@ npm-debug.log*
 !sessions/
 !sessions/**
 
+# ── Media (binary files — HF rejects via git push) ──
+media/
+
 # ── Databases (user data — ephemeral for now) ──
 databases/
 
