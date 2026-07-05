@@ -1,6 +1,6 @@
 ---
-title: Nancy Bot
-emoji: 🤍
+title: Nancy Bot Premium
+emoji: 🤖
 colorFrom: blue
 colorTo: indigo
 sdk: docker
