@@ -83,6 +83,13 @@ async function handleMasterMessage(sock, m) {
 
   const isRegisterCommand = isCommand && command === "register";
 
+  // Auto-Reply intercept (before private mode access checks)
+  if (!fromMe && !isNewsletter) {
+    const { handleAutoReplyCheck } = require("../lib/autoReplyHelper");
+    const isAutoReplied = await handleAutoReplyCheck(sock, m, body);
+    if (isAutoReplied) return;
+  }
+
   // Check if sender is registered and approved (active)
   const user = await User.findByPk(senderNumber);
   const isActiveUser = user && user.status === "active";

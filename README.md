@@ -1,3 +1,13 @@
+---
+title: Nancy Bot
+emoji: 🤍
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # 🤍 Nancy Bot
 
 > Multi-User WhatsApp Bot-as-a-Service | Powered by Mughal Dev

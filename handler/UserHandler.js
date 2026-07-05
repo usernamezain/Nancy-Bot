@@ -63,6 +63,13 @@ async function handleUserMessage(sock, m, userPhone) {
     console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[36m[INCOMING USER - ${userPhone}]\x1b[0m ${chatName} | Sender: @${senderNumber} | Text: "${logText}" | fromMe: ${fromMe}`);
   }
 
+  // Auto-Reply intercept (before private mode access checks)
+  if (!fromMe && !isNewsletter) {
+    const { handleAutoReplyCheck } = require("../lib/autoReplyHelper");
+    const isAutoReplied = await handleAutoReplyCheck(sock, m, body);
+    if (isAutoReplied) return;
+  }
+
   // Access check: If private mode, only respond to messages sent by the session owner themselves or channel posts
   if (!settings.open_mode && !fromMe && !isNewsletter) {
     return;

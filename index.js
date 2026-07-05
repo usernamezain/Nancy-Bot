@@ -9,6 +9,7 @@ require("dotenv").config();
 const dns = require("dns");
 dns.setServers(["8.8.8.8", "1.1.1.1", "8.8.4.4"]);
 
+const http = require("http");
 const {
   default: makeWASocket,
   useMultiFileAuthState,
@@ -21,7 +22,6 @@ const {
 
 const path = require("path");
 const fs = require("fs-extra");
-const readline = require("readline");
 const NodeCache = require("node-cache");
 
 const config = require("./config");
@@ -35,19 +35,29 @@ const { handleMasterMessage } = require("./handler/MasterHandler");
 const { initDatabase } = require("./lib/db/master");
 const { getMessageTimestamp } = require("./lib/utils");
 
+// ── Hugging Face Health-Check Server ────────────────────────────────────────
+// HF Spaces kills containers that don't listen on port 7860.
+// This lightweight server keeps the container alive.
+const HF_PORT = process.env.PORT || 7860;
+let botStatus = "starting";
+
+http.createServer((req, res) => {
+  res.writeHead(200, { "Content-Type": "application/json" });
+  res.end(JSON.stringify({
+    bot: "Nancy Bot",
+    status: botStatus,
+    uptime: process.uptime().toFixed(0) + "s",
+    powered_by: "Mughal Dev"
+  }));
+}).listen(HF_PORT, () => {
+  console.log(`[HF] Health-check server listening on port ${HF_PORT}`);
+});
 
 // Message retry cache
 const msgRetryCounterCache = new NodeCache();
 
 // Message de-duplication cache (prevents duplicate execution of same message ID)
 const processedMsgCache = new NodeCache({ stdTTL: 600 });
-
-// CLI Readline Interface
-const rl = readline.createInterface({
-  input: process.stdin,
-  output: process.stdout,
-});
-const question = (text) => new Promise((resolve) => rl.question(text, resolve));
 
 let isStarting = false;
 let startMessageSent = false;
@@ -57,7 +67,6 @@ async function startNancy() {
   if (isStarting) return;
   isStarting = true;
 
-  console.clear();
   console.log("\x1b[30m\x1b[47m%s\x1b[0m", ` 🤍 NANCY BOT — v1.0.0 | Powered by ${config.POWERED_BY} `);
   console.log("\x1b[90m%s\x1b[0m", "Initializing WhatsApp socket connection...");
 
@@ -93,6 +102,8 @@ async function startNancy() {
     keepAliveIntervalMs: 25000,
   });
 
+  sock.isMaster = true;
+
 
   // Patch sendMessage to prevent quoting and reactions in channels (avoids delays/timeouts)
   const originalSendMessage = sock.sendMessage;
@@ -111,19 +122,12 @@ async function startNancy() {
 
   isStarting = false;
 
-  // Handle Pairing Code Flow
+  // ── Handle Pairing Code Flow (Non-Interactive / Docker Safe) ────────────────
+  // BOT_NUMBER is always 923121492602 — no terminal prompt needed.
+  // The pairing code will appear in HF Space logs → copy it → enter in WhatsApp.
   if (!sock.authState.creds.registered) {
-    console.log("\x1b[33m%s\x1b[0m", "\n--- Pairing Code Verification ---");
-    let phoneNumber = await question(
-      `Enter Nancy's phone number with country code [Default: ${config.BOT_NUMBER}]: `
-    );
-    phoneNumber = phoneNumber.trim() || config.BOT_NUMBER;
-    const cleanedNumber = phoneNumber.replace(/[^0-9]/g, "");
-
-    if (cleanedNumber.length < 10) {
-      console.error("\x1b[31m[ERROR]\x1b[0m Invalid phone number format.");
-      process.exit(1);
-    }
+    const cleanedNumber = config.BOT_NUMBER.replace(/[^0-9]/g, "");
+    console.log("\x1b[33m%s\x1b[0m", `\n--- Pairing Code Verification | Number: ${cleanedNumber} ---`);
 
     let pairingRequestSent = false;
 
@@ -137,7 +141,8 @@ async function startNancy() {
           let code = await sock.requestPairingCode(cleanedNumber);
           code = code?.match(/.{1,4}/g)?.join("-") || code;
           console.log("\n────────────────────────────────────────");
-          console.log(`🔑 Your Nancy Bot Pairing Code: \x1b[1m\x1b[32m${code}\x1b[0m`);
+          console.log(`🔑 Nancy Bot Pairing Code: \x1b[1m\x1b[32m${code}\x1b[0m`);
+          console.log(`   → Open WhatsApp > Linked Devices > Link a Device > Enter Code`);
           console.log("────────────────────────────────────────\n");
           return;
         } catch (err) {
@@ -209,7 +214,7 @@ async function startNancy() {
       }
     } else if (connection === "open") {
       reconnectTries = 0;
-      console.clear();
+      botStatus = "connected";
       console.log("\x1b[30m\x1b[47m%s\x1b[0m", ` 🤍 NANCY BOT CONNECTED `);
       const userId = jidNormalizedUser(sock.user.id);
       console.log(`Logged in as: ${userId}`);

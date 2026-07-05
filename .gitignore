@@ -5,10 +5,14 @@ npm-debug.log*
 # ── Environment ───────────────────────────
 .env
 
-# ── Sessions (WhatsApp auth — never commit)
-sessions/
+# ── Sessions — TRACKED for HF deployment ──
+# sessions/ is intentionally NOT ignored so WhatsApp auth
+# state persists across Hugging Face Space rebuilds.
+# Do NOT add sessions/ back to this file.
+!sessions/
+!sessions/**
 
-# ── Databases (user data — never commit) ──
+# ── Databases (user data — ephemeral for now) ──
 databases/
 
 # ── Runtime data ──────────────────────────

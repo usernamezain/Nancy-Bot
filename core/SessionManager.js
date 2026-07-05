@@ -17,8 +17,7 @@ const fs = require("fs-extra");
 const NodeCache = require("node-cache");
 
 const config = require("../config");
-const { User } = require("../lib/db/master");
-const { Op } = require("sequelize");
+const { User, Op } = require("../lib/db/master");
 const { filteredLogger } = require("../lib/logger");
 const { getMessageTimestamp } = require("../lib/utils");
 
@@ -109,6 +108,7 @@ async function startSession(phone, mainSock, requestJid = null) {
     return originalSendMessage.call(sock, jid, content, options);
   };
 
+  sock.phone = phone;
   activeSessions.set(phone, sock);
 
   // Request Pairing Code if not registered

@@ -12,6 +12,7 @@
   "dependencies": {
     "@distube/ytdl-core": "^4.16.12",
     "@renpwn/fb-downloader": "^1.0.16",
+    "@supabase/supabase-js": "^2.110.0",
     "@tobyg74/tiktok-api-dl": "^1.3.7",
     "@whiskeysockets/baileys": "^6.7.18",
     "adm-zip": "^0.5.16",

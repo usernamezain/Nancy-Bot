@@ -10,8 +10,8 @@ require('dotenv').config();
 module.exports = {
     // ── Bot Identity ─────────────────────────────────────
     BOT_NAME:     process.env.BOT_NAME     || 'Nancy',
-    BOT_NUMBER:   process.env.BOT_NUMBER   || '923124030056',
-    OWNER_NUMBER: process.env.OWNER_NUMBER || '923124030056',
+    BOT_NUMBER:   process.env.BOT_NUMBER   || '923121492602',
+    OWNER_NUMBER: process.env.OWNER_NUMBER || '923121492602',
 
     // ── Bot Behavior ─────────────────────────────────────
     PREFIX:       process.env.BOT_PREFIX   || '.',
