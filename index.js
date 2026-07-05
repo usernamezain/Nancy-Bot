@@ -49,8 +49,8 @@ http.createServer((req, res) => {
     uptime: process.uptime().toFixed(0) + "s",
     powered_by: "Mughal Dev"
   }));
-}).listen(HF_PORT, () => {
-  console.log(`[HF] Health-check server listening on port ${HF_PORT}`);
+}).listen(HF_PORT, "0.0.0.0", () => {
+  console.log(`[HF] Health-check server listening on port ${HF_PORT} at 0.0.0.0`);
 });
 
 // Message retry cache
