@@ -7,9 +7,13 @@
 # Use official Node.js LTS Alpine image
 FROM node:lts-alpine
 
-# Install system dependencies required by native modules (sqlite3, canvas, etc.)
+# Install system dependencies required by native modules
+# py3-setuptools restores 'distutils' removed in Python 3.12+
+# canvas needs cairo-dev, pango-dev, libjpeg-turbo-dev, giflib-dev
 RUN apk add --no-cache \
     python3 \
+    python3-dev \
+    py3-setuptools \
     make \
     g++ \
     git \
@@ -19,7 +23,13 @@ RUN apk add --no-cache \
     freetype \
     harfbuzz \
     ca-certificates \
-    ttf-freefont
+    ttf-freefont \
+    cairo-dev \
+    pango-dev \
+    libjpeg-turbo-dev \
+    giflib-dev \
+    pixman-dev \
+    pangomm-dev
 
 # Tell Puppeteer to skip downloading Chromium (we use system chromium)
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
