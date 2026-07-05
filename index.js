@@ -5,9 +5,12 @@
 
 require("dotenv").config();
 
-// Override ISP DNS blocking — use Google + Cloudflare public DNS
 const dns = require("dns");
-dns.setServers(["8.8.8.8", "1.1.1.1", "8.8.4.4"]);
+try {
+  dns.setServers(["8.8.8.8", "1.1.1.1", "8.8.4.4"]);
+} catch (err) {
+  console.warn("[DNS] Warning: Failed to set custom DNS servers:", err.message);
+}
 
 const http = require("http");
 const {
