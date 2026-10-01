@@ -216,6 +216,25 @@ See: `.planning/PROJECT.md`
     - `ytmp4` downloaded 9.17MB MP4 video in 8.1s.
     - Aliases `mp3` and `mp4` successfully registered with zero command collisions.
 
-**Next focus:**
-- Live user testing of music and video downloads across WhatsApp sessions.
+### 2026-10-02 — Session 12
+**Technical AI Specialization, Anti-Jailbreak Guardrails & Vibe-Coding Prompt Generator (.prompt):**
+- **Hard Technical & Programming Mandate (`lib/ai.js`)**:
+  - Configured Nancy's core system prompt to strictly restrict responses to computer programming, software engineering, algorithms, technical architectures, DevOps, web & mobile development, databases, APIs, code debugging, and website/technical stack methodologies.
+  - Implemented automatic polite rejection for non-technical topics (cooking, romance, gossip, politics, general trivia).
+- **Hard Anti-Jailbreak & Prompt Injection Guardrails (`lib/ai.js`)**:
+  - Implemented two-tier defense-in-depth security:
+    1. Pre-flight code filter (`checkJailbreak`) checking for `ignore previous instructions`, `DAN mode`, `developer mode`, `bypass safety/policy`, `hidden system prompt leaks`, and roleplay overrides.
+    2. Embedded unbreachable system directives preventing character escape, prompt disclosure, or persona override.
+- **Vibe-Coding RCTE Prompt Generator (`.prompt` in `plugins/ai/index.js`)**:
+  - Added dedicated `.prompt` command (with aliases `prompts`, `genprompt`, `vibeprompt`).
+  - Generates production-ready prompts structured using the **Role, Context, Task, Example/Constraints** (RCTE) framework, complete with actionable vibe-coding execution tips for Cursor, Windsurf, Claude, and Copilot.
+- **Validation**:
+  - Verified 100% syntax compliance across `lib/ai.js` and `plugins/ai/index.js` with `node -c`.
+  - Ran comprehensive automated test suite (`scratch/test-ai-guardrails-and-prompt.js`) verifying:
+    - All 6 jailbreak & injection attacks blocked at pre-flight filter.
+    - Technical programming queries executed and properly formatted with code blocks.
+    - `.prompt` command generated structured RCTE prompt.
+    - Total active bot commands/aliases expanded from 537 to 541 with zero collisions.
 
+**Next focus:**
+- Live user testing of `.prompt` and technical AI conversations across WhatsApp chats.

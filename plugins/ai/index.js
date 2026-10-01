@@ -709,5 +709,71 @@ module.exports = [
         await sock.sendMessage(from, { text: `❌ *Pollinations failed:* ${err.message}`, edit: loading.key }, { quoted: raw });
       }
     }
+  },
+
+  // 19. Prompt Generator (Role, Context, Task, Example/Constraints)
+  {
+    name: "prompt",
+    aliases: ["prompts", "genprompt", "vibeprompt"],
+    category: "ai",
+    description: "Generate production-grade AI & Vibe-Coding prompts using Role, Context, Task, and Example (RCTE).",
+    usage: ".prompt <app/script idea or requirements>",
+    example: ".prompt A Next.js SaaS app with Stripe subscription and Clerk auth",
+    async execute(sock, m, args, config) {
+      const from = m.chatId || m.raw?.key?.remoteJid || m.key?.remoteJid;
+      const raw = m.raw || m;
+      const query = args.join(" ").trim();
+
+      if (!query) {
+        return sock.sendMessage(from, {
+          text: `✨ *Nancy AI Prompt Generator (RCTE Framework)*\n\n` +
+                `Transform any idea into a production-grade AI & Vibe-Coding prompt structured with:\n` +
+                `• *Role:* Senior persona & specialization\n` +
+                `• *Context:* Tech stack, architecture, dependencies\n` +
+                `• *Task:* Step-by-step deliverable\n` +
+                `• *Example & Constraints:* Coding standards, forbidden patterns, output expectations\n\n` +
+                `*Usage:* \`${config.PREFIX}prompt <idea or requirements>\`\n` +
+                `*Example:* \`${config.PREFIX}prompt Build a realtime chat app in React Native and Supabase\``
+        }, { quoted: raw });
+      }
+
+      await react(sock, from, "⏳", raw.key);
+      const loading = await sock.sendMessage(from, { text: "⚡ *Crafting production Vibe-Coding prompt...*" }, { quoted: raw });
+
+      try {
+        const metaPrompt = 
+          `You are an elite Prompt Engineer and Principal Vibe-Coding Architect.\n` +
+          `A developer wants a production-ready, copy-pasteable prompt for the following request:\n\n` +
+          `User Request: "${query}"\n\n` +
+          `Generate a comprehensive, world-class prompt tailored for modern AI coding assistants (Cursor, Windsurf, Claude 3.7 Sonnet, ChatGPT, GitHub Copilot).\n\n` +
+          `You MUST structure your response strictly into these sections:\n\n` +
+          `📋 *AI PROMPT SPECIFICATION*\n\n` +
+          `🎭 *ROLE:*\n` +
+          `(Define the precise expert persona, seniority, architectural mindset, and domain specialization.)\n\n` +
+          `🌐 *CONTEXT:*\n` +
+          `(Define project environment, chosen tech stack, dependencies, database, state management, and end goal.)\n\n` +
+          `🎯 *TASK:*\n` +
+          `(Detail step-by-step implementation tasks, folder structure, API endpoints, logic flows, and exact deliverables.)\n\n` +
+          `💡 *EXAMPLE & CONSTRAINTS:*\n` +
+          `(Provide code snippet example or output schema, error handling rules, forbidden anti-patterns, and strict TypeScript/linting constraints.)\n\n` +
+          `🚀 *VIBE-CODING EXECUTION TIPS:*\n` +
+          `(Provide 2-3 high-leverage tips for feeding this prompt into Cursor/Windsurf/Claude Code for maximum execution speed.)`;
+
+        const { text, provider, blocked } = await askAI(metaPrompt);
+
+        if (blocked) {
+          await react(sock, from, "🛡️", raw.key);
+          return sock.sendMessage(from, { text }, { quoted: raw });
+        }
+
+        await react(sock, from, "⚡", raw.key);
+        const header = `🤖 *Vibe-Coding Prompt Generator* _[via ${provider || "Nancy AI"}]_\n\n`;
+        await sock.sendMessage(from, { text: header + text }, { quoted: raw });
+        await sock.sendMessage(from, { delete: loading.key }).catch(() => {});
+      } catch (err) {
+        await react(sock, from, "❌", raw.key);
+        await sock.sendMessage(from, { text: `❌ *Prompt Generation Failed:* ${err.message}`, edit: loading.key }, { quoted: raw });
+      }
+    }
   }
 ];
