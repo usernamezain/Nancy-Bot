@@ -30,17 +30,15 @@ module.exports = {
     const isOwner = sender === ownerJid || raw.key.fromMe;
 
     // 1. Fetch group metadata and check admin permissions
-    let groupMetadata;
+    let perms;
     try {
-      groupMetadata = await sock.groupMetadata(from);
+      const { checkGroupPerms } = require("../../lib/groupHelper");
+      perms = await checkGroupPerms(sock, m, config);
     } catch {
       return sock.sendMessage(from, { text: "❌ Failed to fetch group metadata. Make sure the bot is in the group." }, { quoted: raw });
     }
 
-    const participant = groupMetadata.participants.find(p => p.id === sender);
-    const isAdmin = participant?.admin === "admin" || participant?.admin === "superadmin" || isOwner;
-
-    if (!isAdmin) {
+    if (!perms.isAdmin) {
       return sock.sendMessage(from, { text: "❌ *Access Denied:* Only group admins can toggle the Anti-Link system." }, { quoted: raw });
     }
 

@@ -87,54 +87,10 @@ const npmPlugin = {
 };
 
 // ── StackOverflow Search ──────────────────────────────────────────────────
-const stackPlugin = {
-  name: "stackoverflow",
-  aliases: ["sof", "stack"],
-  category: "developer",
-  description: "Search for coding solutions on StackOverflow.",
-  async execute(sock, m, args) {
-    const from = m.chatId || m.raw?.key?.remoteJid;
-    const raw = m.raw || m;
-    const query = args.join(" ");
-    if (!query) {
-      return sock.sendMessage(from, {
-        text: "👨‍💻 *StackOverflow Search*\n\n*Usage:* `.sof <query>`\n*Example:* `.sof javascript array filter`"
-      }, { quoted: raw });
-    }
-
-    try {
-      await sock.sendMessage(from, { react: { text: "⏳", key: raw.key } });
-      const { data } = await axios.get("https://api.stackexchange.com/2.3/search/advanced", {
-        params: { order: "desc", sort: "relevance", q: query, site: "stackoverflow", pagesize: 3 },
-        timeout: 15000
-      });
-
-      if (!data.items || data.items.length === 0) {
-        await sock.sendMessage(from, { react: { text: "❌", key: raw.key } });
-        return sock.sendMessage(from, { text: `❌ No results found for "${query}".` }, { quoted: raw });
-      }
-
-      let text = `👨‍💻 *StackOverflow: "${query}"*\n\n`;
-      data.items.forEach((item, index) => {
-        const title = item.title.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
-        text += `*${index + 1}. ${title}*\n`;
-        text += `👀 Views: ${item.view_count} | ✅ Answered: ${item.is_answered ? "Yes" : "No"}\n`;
-        text += `🔗 ${item.link}\n\n`;
-      });
-
-      await sock.sendMessage(from, { react: { text: "✅", key: raw.key } });
-      await sock.sendMessage(from, { text: text.trim() }, { quoted: raw });
-    } catch (error) {
-      await sock.sendMessage(from, { react: { text: "❌", key: raw.key } });
-      await sock.sendMessage(from, { text: "❌ Failed to search StackOverflow." }, { quoted: raw });
-    }
-  }
-};
-
 // ── HTTP Status Code ──────────────────────────────────────────────────────
 const httpStatusPlugin = {
   name: "httpstatus",
-  aliases: ["http", "statuscode"],
+  aliases: ["statuscode", "httpcode"],
   category: "developer",
   description: "Get visual info for HTTP status codes.",
   async execute(sock, m, args) {
@@ -143,7 +99,7 @@ const httpStatusPlugin = {
     const code = args[0];
     if (!code) {
       return sock.sendMessage(from, {
-        text: "🌐 *HTTP Status Helper*\n\n*Usage:* `.http <code>`\n*Example:* `.http 404`"
+        text: "🌐 *HTTP Status Helper*\n\n*Usage:* `.statuscode <code>`\n*Example:* `.statuscode 404`"
       }, { quoted: raw });
     }
 
@@ -169,7 +125,7 @@ const httpStatusPlugin = {
 // ── JS Compiler/Eval (owner only) ────────────────────────────────────────
 const compilePlugin = {
   name: "compile",
-  aliases: ["run", "js", "eval"],
+  aliases: ["js", "eval"],
   category: "developer",
   ownerOnly: true,
   description: "Run JavaScript code and return the output. (Owner only)",
@@ -205,4 +161,4 @@ const compilePlugin = {
   }
 };
 
-module.exports = [dnsPlugin, npmPlugin, stackPlugin, httpStatusPlugin, compilePlugin];
+module.exports = [dnsPlugin, npmPlugin, httpStatusPlugin, compilePlugin];

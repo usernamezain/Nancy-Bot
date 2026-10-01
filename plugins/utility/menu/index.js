@@ -13,7 +13,8 @@ module.exports = {
 
   async execute(sock, msg, args, config) {
     const { chatId } = msg;
-    const prefix = config.PREFIX;
+    const prefix = msg.prefix || config.PREFIX || ".";
+    const isBotAdmin = !!msg.isBotAdmin;
 
     await sock.sendMessage(chatId, { react: { text: "⏳", key: msg.raw.key } });
 
@@ -24,6 +25,11 @@ module.exports = {
     for (const [key, plugin] of plugins.entries()) {
       if (plugin.name !== key) continue; // skip alias entries
       if (seen.has(plugin.name)) continue;
+
+      // Filter out owner-only commands from the menu if caller is not bot super-admin
+      if (plugin.ownerOnly && !isBotAdmin) continue;
+      if (plugin.category === "owner" && !isBotAdmin) continue;
+
       seen.add(plugin.name);
 
       const cat = plugin.category || "misc";
@@ -40,6 +46,7 @@ module.exports = {
       group: "👥",
       fun: "🎉",
       owner: "👑",
+      ai: "🤖",
       misc: "📦"
     };
 

@@ -9,31 +9,8 @@ const { downloadMedia } = require("../../lib/utils");
 
 // Helper function to check if the sender is admin or owner, and if bot is admin
 async function checkGroupPermissions(sock, m, config) {
-  const from = m.chatId;
-  const raw = m.raw || m;
-  const groupMetadata = await sock.groupMetadata(from);
-  
-  const botId = jidNormalizedUser(sock.user.id);
-  const botParticipant = groupMetadata.participants.find(p => jidNormalizedUser(p.id) === botId);
-  const botAdmin = botParticipant?.admin; // 'admin', 'superadmin', or undefined
-
-  const senderJid = jidNormalizedUser(m.sender);
-  const userParticipant = groupMetadata.participants.find(p => jidNormalizedUser(p.id) === senderJid);
-  const userAdmin = userParticipant?.admin; // 'admin', 'superadmin', or undefined
-
-  const ownerJid = jidNormalizedUser(
-    config.OWNER_NUMBER.includes("@")
-      ? config.OWNER_NUMBER
-      : `${config.OWNER_NUMBER}@s.whatsapp.net`
-  );
-  const isOwner = m.fromMe || senderJid === ownerJid;
-
-  return {
-    isOwner,
-    isAdmin: !!userAdmin,
-    isBotAdmin: !!botAdmin,
-    groupMetadata
-  };
+  const { checkGroupPerms } = require("../../lib/groupHelper");
+  return await checkGroupPerms(sock, m, config);
 }
 
 module.exports = [

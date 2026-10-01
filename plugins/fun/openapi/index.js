@@ -246,7 +246,7 @@ const urbanPlugin = {
 // ── Song Lyrics (lyrics.ovh) ──────────────────────────────────────────────
 const lyricsPlugin = {
   name: "lyrics",
-  aliases: ["lyric", "song"],
+  aliases: ["lyric", "songlyrics"],
   category: "search",
   description: "Find song lyrics. (lyrics.ovh, free, no key)",
   async execute(sock, m, args, config) {

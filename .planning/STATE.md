@@ -48,5 +48,141 @@ See: `.planning/PROJECT.md`
 - [x] Phase 8: Hostinger VPS Deploy
 - [x] Phase 9: Open-API Plugins (11 additional tools)
 
-## Active User Approvals Pending
-(All keyless Open-API plugins approved and installed)
+### 2026-07-06 — Session 2
+**User decisions & fixes made:**
+- Defaulted the `.pair` command to use the sender's phone number if no arguments are provided, allowing registered users to request their pairing code via a simple `.pair` command.
+- Resolved a critical bug where session clears could accidentally resolve to and delete the entire `sessions/` directory. Added strict directory validation safety checks before executing recursive folder deletion in `index.js`, `SessionManager.js`, and `MasterHandler.js`.
+- Fixed an infinite reconnect/wipe loop where unregistered sub-sessions (whose connections close with connectionLost 408) would constantly try to reconnect, wipe their directories, and disconnect again. Unregistered sub-sessions are now prevented from automatically reconnecting.
+- Verified bot compilation, plugin loading, and initial pairing flow.
+
+### 2026-09-30 — Session 3
+**User decisions & security/architectural enhancements:**
+- **Fixed Baileys Session Credential Leak (`.gitignore`)**: Removed un-ignore negation rules for `sessions/` so WhatsApp private encryption keys and auth creds are never committed or pushed to remote git.
+- **Fixed Sub-Session Disconnect Crash (`core/SessionManager.js`)**: Fixed `ReferenceError: reason is not defined` in `connection.update` disconnect event listener. Added automated cleanup of SQLite database connections (`closeUserDb`) on session termination to prevent orphaned file locks.
+- **Fixed Sub-Session Privilege Escalation & Host RCE (`handler/UserHandler.js`)**:
+  - Strictly separated `isBotAdmin` (Nancy Bot owner `config.OWNER_NUMBER`) from `isSessionOwner` (the paired sub-session phone).
+  - Restricted dangerous root system plugins (`.sh`, `.compile`/`.eval`, `.env`, `.db`, `.restart`, `.vars`) exclusively to `isBotAdmin`, preventing paired WhatsApp users from executing arbitrary commands or extracting server secrets.
+  - Enforced `isBotAdmin` checks on forwarded owner management commands (`.approve`, `.ban`, `.reject`, etc.).
+  - Guarded `.prefix` command so only authorized session users or bot admin can mutate command prefixes.
+- **Anti-Delete & Anti-Link Hardening**:
+  - Secured `plugins/admin/antidelete/index.js` preventing regular users from toggling master anti-delete settings.
+  - Normalized WhatsApp JIDs in `lib/antilinkHelper.js` with `jidNormalizedUser` so group link enforcement functions across multi-device and LID formats.
+- **Zero Command & Alias Collisions (Verified 472 commands/aliases across all plugins)**:
+  - Disambiguated duplicate aliases between notes, stackoverflow, compile, gitclone, pixelster, lyrics, spotify, and group management.
+- **SQLite Database Hot-Path Optimization (`lib/messageHelper.js`)**:
+  - Eliminated per-message `Message.destroy(...)` delete queries on incoming messages, resolving `SQLITE_BUSY` database lock contention under multi-session load. Replaced with a periodic hourly cleanup timer (`startMessagePurgeTimer()`).
+- **Debounced Asynchronous Presence Tracker (`lib/tracker.js`)**:
+  - Replaced blocking synchronous `fs.writeJsonSync` in message handlers with in-memory caching and debounced disk writes.
+- **Cross-Platform Chromium Compatibility (`lib/utils.js`, `lib/makki.js`)**:
+  - Added full Linux VPS (`/usr/bin/google-chrome`, `/usr/bin/chromium`, `/snap/bin/chromium`) and macOS Chrome paths for headless scraping and HCDN challenge solvers.
+- **Dynamic Session-Aware Menu & Help (`plugins/utility/menu/index.js`, `plugins/utility/help/index.js`)**:
+  - Dynamic prefix resolution reflecting custom user prefixes (`msg.prefix || config.PREFIX`).
+  - Filtered out owner/admin commands from the menu and help lookups for non-admin callers.
+- **Memory Cap Adjustment (`ecosystem.config.js`)**:
+  - Raised PM2 `max_memory_restart` from 500M to 1500M to sustain concurrent multi-session Baileys sockets without restart loops.
+
+**Next focus:**
+- Live multi-user testing and monitoring server resource consumption under active traffic.
+
+### 2026-09-30 — Session 4
+**User decisions & new plugin additions:**
+- Approved adding the recommended automation, productivity, and media plugins.
+- **Implemented 8 New Core Plugins & Supporting Libraries**:
+  1. `plugins/owner/autorun/index.js` & `lib/autorun.js`: Command scheduler supporting intervals, sequences, and `--repeat`.
+  2. `plugins/owner/mirror/index.js` & `lib/mirror.js`: Real-time cross-chat message mirroring and forwarding via background `monitor` hook.
+  3. `plugins/utility/reminder/index.js`: Multi-user timed reminders and alarms with tag notifications.
+  4. `plugins/utility/translate/index.js`: Instant multi-language translation for 100+ languages via Google Translate API (`.tr <lang> <text>` or replying to messages).
+  5. `plugins/media/topdf/index.js`: Image-to-PDF conversion utilizing existing `pdfkit` and `sharp` dependencies.
+  6. `plugins/utility/ocr/index.js`: Optical character recognition to extract text from images, documents, and photos.
+  7. `plugins/media/transcribe/index.js`: Speech-to-text audio/voice note transcription with Groq Whisper Large v3, Gemini 1.5, and OpenRouter integration.
+  8. `plugins/owner/chatextract/index.js` & `lib/chatlog.js`: Chat history extraction as JSON documents with participant activity statistics.
+### 2026-09-30 — Session 5
+**API Key Audit & Conversational AI Agent Auto-Reply System:**
+- **GiftedTech API Health Audit**:
+  - Live probe test showed `api.giftedtech.co.ke`, `giftedtech.co.ke`, `giftedtech.my.id`, and `api.giftedtechnexus.co.ke` are permanently down (`ENOTFOUND` DNS failure).
+  - `api.giftedtech.com` returns a generic HTML webpage rather than a REST endpoint.
+  - Previous AI commands calling GiftedTech failed due to this external outage.
+- **Unified Multi-Provider AI Engine (`lib/ai.js`)**:
+  - Built a cascading multi-provider client supporting:
+    1. Google Gemini 1.5 Flash (`GEMINI_API_KEY`) — 1,500 free requests/day
+    2. Groq Llama 3.3 70B (`GROQ_API_KEY`) — 14,400 free requests/day
+    3. OpenRouter (`OPENROUTER_API_KEY`)
+    4. GiftedTech fallback
+    5. Clean in-chat setup card with direct links if no working key is configured (prevents crashes).
+- **Conversational WhatsApp AI Agent (`plugins/ai/index.js`)**:
+  - Upgraded `.ai` (with aliases `.chat`, `.ask`, `.nancy`, `.bot`, `.chatgpt`, `.gpt`).
+  - Added background `monitor(sock, m)` hook for WhatsApp chats:
+    - Automatically detects when Nancy is tagged/mentioned (`@botNumber`) in any WhatsApp group or DM.
+    - Automatically detects when a user replies/quotes a message sent by Nancy.
+    - Strips the `@bot` tag, triggers `sendPresenceUpdate("composing")`, queries `askAI()`, reacts with 🤖, and replies directly.
+  - Updated `MasterHandler.js` and `UserHandler.js` to ensure bot mentions/quotes bypass closed private mode so Nancy always responds when addressed directly.
+- **Validation**:
+  - Verified 100% of codebase syntax with `node -c`.
+  - Confirmed 500 commands/aliases registered across all plugins with zero collisions.
+
+### 2026-10-01 — Session 6
+**Advanced WhatsApp Group Administration Suite (7 Plugins):**
+- **Approved Plugins Added**:
+  1. `plugins/group/warn/index.js`: Group Strike & Auto-Kick System (`.warn`, `.unwarn`, `.warnings`, `.resetwarns`). Automatic kick upon 3 strikes if bot has admin rights.
+  2. `plugins/group/welcome/index.js` & `lib/welcomeHelper.js`: Automated Member Greeter & Farewell System (`.welcome [on|off|set|test|reset]`, `.goodbye [on|off|set|test|reset]`). Hooked into `group-participants.update` across main session and all sub-sessions.
+  3. `plugins/group/poll/index.js`: Official interactive WhatsApp poll builder (`.poll`, `.vote`, `.createpoll`) utilizing Baileys `pollCreationMessageV3` with optional `--multi` flag support.
+  4. `plugins/group/rules/index.js`: Official Group Rules Manager (`.rules`, `.setrules`, `.delrules`).
+  5. `plugins/group/activity/index.js`: Group activity leaderboard & ghost member detection (`.active`, `.topmembers`, `.leaderboard`, `.ghostlist`, `.inactives`).
+  6. `plugins/group/antispam/index.js`: Real-time group flood and raid protection (`.antispam [on|off|status]`). Automatically deletes spam messages and throttles flooders via background `monitor()`.
+  7. `plugins/group/antitag/index.js`: Mass-mention protection (`.antitag [on|off|status]`). Restricts tagging 5+ members to group admins only.
+- **Alias Disambiguation**:
+  - Disambiguated `pollinations` alias in `plugins/ai/index.js` to `["polli", "pollin"]`, freeing `.poll` for native WhatsApp group polls.
+- **Validation**:
+  - All new plugins verified with `node -c` (0 syntax errors).
+  - Total registered commands/aliases increased from **500 to 535** with **0 collisions**.
+
+### 2026-10-02 — Session 8
+**Non-Interactive Boot Fix & Resilient Pairing Runner:**
+- **Non-Interactive Fallback (`index.js`)**:
+  - Enhanced `askPhoneNumber` with `!process.stdin.isTTY` check and a 10s timeout fallback to `config.BOT_NUMBER` (`923121492602`), preventing deadlocks when starting via background daemons, PM2, or automated process managers.
+- **Unlinked Session Auto-Retry & Recovery (`index.js`)**:
+  - Moved session validation before `useMultiFileAuthState` and automated cleaning of stale un-paired keys to prevent WhatsApp 401 handshake rejections.
+  - Added auto-restart loop if an un-paired session times out (408/401), automatically regenerating a fresh pairing code without killing the background process.
+- **Bot Launch**:
+  - Started Nancy Bot daemon (`node index.js`).
+  - Synced SQLite master database and verified all 535 commands/aliases across all plugin categories.
+  - Successfully connected to WhatsApp servers and generated live pairing code for `923121492602`.
+
+### 2026-10-02 — Session 9
+**Gifted API Migration, Play Downloader Overhaul, & Universal Group Admin Resolution:**
+- **Gifted API Domain Shift (`https://api.gifted.co.ke`)**:
+  - Migrated from obsolete `api.giftedtech.co.ke` to active `https://api.gifted.co.ke`.
+  - Added `GIFTED_API_BASE` configuration in `config.js` and `.env`.
+  - Updated all dependent plugins and libraries:
+    - `lib/ai.js` with cascading fallback across active endpoints (`letmegpt`, `ai`, `gpt4o`, `custom`).
+    - `plugins/ai/index.js` (11 AI tools: `customai`, `transcript`, `deepimg`, `muslimai`, `magicstudio`, `fluximg`, `txt2img`, `overchat`, `venice`, `unlimitedai`, `pollinations`).
+    - `plugins/downloader/dailymotion/index.js`.
+    - `plugins/search/image/index.js`, `plugins/search/wallpaper/index.js`, `plugins/search/wattpad/index.js`.
+    - `index.js` DNS pre-warm cache updated to `api.gifted.co.ke`.
+- **YouTube Play Downloader Overhaul (`plugins/downloader/play/index.js`)**:
+  - Replaced hanging `btch.yts` and blocked `ytdl-core` with high-speed Gifted API endpoints (`yts` + `savetubemp3`).
+  - Added multi-tiered download fallback (`savetubemp3` -> `ytmp3` -> `yta` -> `btch.youtube` -> `ytdl-core`).
+  - Added smart MP3 header validation (bypassing redundant ffmpeg processing when buffer is already standard MPEG/ID3 audio) and graceful error recovery.
+  - Verified live audio downloading delivering 3.4MB MP3s in under 8 seconds.
+- **Universal WhatsApp Bot & User Admin Resolution (`lib/groupHelper.js`)**:
+  - **Identified Root Cause**: In modern WhatsApp multi-device and privacy updates, participants in `groupMetadata.participants` are often indexed using WhatsApp LIDs (`...@lid`) rather than standard phone JIDs (`...@s.whatsapp.net`). Comparing `jidNormalizedUser(sock.user.id)` strictly against `p.id` failed silently, causing `isBotAdmin` to evaluate to `false` even when Nancy was an active group admin.
+  - Created centralized `lib/groupHelper.js` with multi-identity resolution:
+    - Resolves bot identities across phone JIDs, device indices (`:1`), LIDs, and raw phone numbers.
+    - Accurately matches participants using both normalized JIDs and decoded usernames (`jidDecode`).
+    - Returns proper participant group JIDs for group kick/remove actions (`groupParticipantsUpdate`).
+  - Updated group administration enforcement in:
+    - `lib/antilinkHelper.js`: Fixed bot admin check allowing automatic deletion of unauthorized links and automatic kicks on 3 strikes.
+    - `plugins/group/warn/index.js`: Fixed auto-kick trigger upon 3 strikes when bot is admin.
+    - `plugins/group/management/index.js`: Upgraded `.kick`, `.add`, `.promote`, `.demote`, `.tagall`, and `.tag` commands.
+    - `plugins/group/extra.js`, `plugins/group/antispam/index.js`, `plugins/group/antitag/index.js`, `plugins/group/welcome/index.js`, `plugins/group/rules/index.js`, and `plugins/media/delete/index.js`.
+- **Validation**:
+  - Verified 100% syntax compliance across all project files (`node -c`).
+  - Verified PluginLoader successfully registers all 535 active commands/aliases with 0 collisions.
+
+**Next focus:**
+- Monitor real-world group administration events and bot message flow during live WhatsApp usage.
+
+
+
+
+

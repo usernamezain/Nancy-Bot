@@ -5,21 +5,18 @@ npm-debug.log*
 # ── Environment ───────────────────────────
 .env
 
-# ── Sessions — TRACKED for HF deployment ──
-# sessions/ is intentionally NOT ignored so WhatsApp auth
-# state persists across Hugging Face Space rebuilds.
-# Do NOT add sessions/ back to this file.
-!sessions/
-!sessions/**
+# ── Sessions ──────────────────────────────
+sessions/
+!sessions/.gitkeep
 
 # ── Media (binary files — HF rejects via git push) ──
-media/
+/media/
 
 # ── Databases (user data — ephemeral for now) ──
-databases/
+/databases/
 
 # ── Runtime data ──────────────────────────
-data/
+/data/
 
 # ── OS files ──────────────────────────────
 .DS_Store
@@ -30,7 +27,8 @@ Thumbs.db
 .idea/
 
 # ── Uploads / tmp ─────────────────────────
-tmp/
-uploads/
-scratch/
+/tmp/
+/uploads/
+/scratch/
+
 

@@ -19,7 +19,8 @@ module.exports = {
 
   async execute(sock, msg, args, config, db, settings) {
     const { chatId } = msg;
-    const prefix = config.PREFIX || ".";
+    const prefix = msg.prefix || config.PREFIX || ".";
+    const isBotAdmin = !!msg.isBotAdmin;
 
     await sock.sendMessage(chatId, { react: { text: "⏳", key: msg.raw.key } });
 
@@ -27,7 +28,7 @@ module.exports = {
     const query = args[0]?.toLowerCase();
     if (query) {
       const plugin = plugins.get(query);
-      if (plugin) {
+      if (plugin && (!plugin.ownerOnly || isBotAdmin) && (plugin.category !== "owner" || isBotAdmin)) {
         let helpText = `*乂 COMMAND DETAILS: ${plugin.name.toUpperCase()} 乂*\n\n`;
         helpText += `📝 *Description:* ${plugin.description || "No description provided."}\n`;
         helpText += `📁 *Category:* ${plugin.category || "General"}\n`;

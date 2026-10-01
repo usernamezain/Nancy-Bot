@@ -13,7 +13,7 @@ const { fetchBuffer } = require("../../../lib/utils");
 
 module.exports = {
   name: "spotify",
-  aliases: ["spotifydl", "song", "sp"],
+  aliases: ["spotifydl", "sp", "spot"],
   category: "downloader",
   description: "Download songs from Spotify without API keys.",
   usage: ".spotify <url>",

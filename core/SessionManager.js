@@ -43,7 +43,29 @@ function getMainBotJid() {
  */
 async function startSession(phone, mainSock, requestJid = null) {
   if (mainSock) currentMainSock = mainSock;
-  const sessionDir = path.join(path.resolve(config.USER_SESSIONS_DIR), phone);
+
+  if (!phone || typeof phone !== "string" || !/^\d+$/.test(phone)) {
+    console.error(`[SESSION ERROR] Invalid phone number for session: "${phone}"`);
+    return;
+  }
+
+  const resolvedSessionsRoot = path.resolve(config.USER_SESSIONS_DIR);
+  const sessionDir = path.join(resolvedSessionsRoot, phone);
+
+  const safeRemove = async (dir) => {
+    const resolvedDir = path.resolve(dir);
+    if (
+      phone &&
+      resolvedDir &&
+      resolvedDir !== resolvedSessionsRoot &&
+      resolvedDir.includes(phone) &&
+      !resolvedDir.endsWith("nancy_main")
+    ) {
+      await fs.remove(resolvedDir).catch(() => {});
+    } else {
+      console.warn(`[SESSION CLEAR SAFETY] Prevented deletion of root or invalid directory for phone ${phone}:`, resolvedDir);
+    }
+  };
 
   if (activeSessions.has(phone)) {
     const existingSock = activeSessions.get(phone);
@@ -53,7 +75,7 @@ async function startSession(phone, mainSock, requestJid = null) {
     } else {
       console.log(`[SESSION] Unregistered session for ${phone} exists in memory. Wiping and restarting pairing flow.`);
       await stopSession(phone);
-      await fs.remove(sessionDir).catch(() => {});
+      await safeRemove(sessionDir);
     }
   } else {
     // Check if unregistered session credentials exist on disk and wipe them
@@ -63,10 +85,10 @@ async function startSession(phone, mainSock, requestJid = null) {
         const creds = await fs.readJson(credsPath);
         if (!creds.registered) {
           console.log(`[SESSION] Unregistered credentials found on disk for ${phone}. Wiping to start fresh.`);
-          await fs.remove(sessionDir).catch(() => {});
+          await safeRemove(sessionDir);
         }
       } catch (e) {
-        await fs.remove(sessionDir).catch(() => {});
+        await safeRemove(sessionDir);
       }
     }
   }
@@ -174,21 +196,35 @@ async function startSession(phone, mainSock, requestJid = null) {
     if (connection === "close") {
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const reason = Object.entries(DisconnectReason).find(([, v]) => v === statusCode)?.[0] || "Unknown";
-      const shouldReconnect = statusCode !== DisconnectReason.loggedOut && statusCode !== 401;
+      const isRegistered = sock.authState?.creds?.registered;
+      const shouldReconnect = isRegistered && statusCode !== DisconnectReason.loggedOut && statusCode !== 401;
 
-      console.log(`[SESSION DISCONNECT] Phone: ${phone} | Reason: ${reason} (code ${statusCode}) | Reconnecting: ${shouldReconnect}`);
+      console.log(`[SESSION DISCONNECT] Phone: ${phone} | Registered: ${!!isRegistered} | Reason: ${reason} (code ${statusCode}) | Reconnecting: ${shouldReconnect}`);
 
       activeSessions.delete(phone);
 
       if (statusCode === DisconnectReason.loggedOut || statusCode === 401) {
         console.log(`[SESSION CLEAR] User session ${phone} logged out. Cleaning storage.`);
+        const { closeUserDb } = require("../lib/db/userDb");
+        closeUserDb(phone).catch(() => {});
         sock.ev.removeAllListeners();
         setTimeout(() => {
           try {
             const fsDirect = require("fs");
-            if (fsDirect.existsSync(sessionDir)) {
-              fsDirect.rmSync(sessionDir, { recursive: true, force: true });
+            const resolvedSessionsRoot = path.resolve(config.USER_SESSIONS_DIR);
+            const resolvedSessionDir = path.resolve(sessionDir);
+            if (
+              phone &&
+              resolvedSessionDir &&
+              resolvedSessionDir !== resolvedSessionsRoot &&
+              resolvedSessionDir.includes(phone) &&
+              !resolvedSessionDir.endsWith("nancy_main") &&
+              fsDirect.existsSync(resolvedSessionDir)
+            ) {
+              fsDirect.rmSync(resolvedSessionDir, { recursive: true, force: true });
               console.log(`[SESSION CLEAR] User session directory for ${phone} cleaned successfully.`);
+            } else {
+              console.warn(`[SESSION CLEAR SAFETY] Prevented deletion of root or invalid directory for phone ${phone}:`, resolvedSessionDir);
             }
           } catch (err) {
             console.error(`[SESSION CLEAR ERROR] User session ${phone} sync removal failed:`, err.message);
@@ -232,6 +268,16 @@ async function startSession(phone, mainSock, requestJid = null) {
       })().catch((err) => {
         console.warn(`[SESSION OPEN WARNING] Failed to send welcome back message to ${phone}:`, err.message);
       });
+    }
+  });
+
+  // Group welcome & goodbye events listener for sub-session
+  sock.ev.on("group-participants.update", async (update) => {
+    try {
+      const { handleGroupParticipantsUpdate } = require("../lib/welcomeHelper");
+      await handleGroupParticipantsUpdate(sock, update);
+    } catch (e) {
+      console.error(`[GROUP PARTICIPANTS ERROR - ${phone}]`, e.message);
     }
   });
 
@@ -335,7 +381,19 @@ async function restoreAllSessions(mainSock) {
             } else if (user && (user.status === "banned" || user.status === "rejected")) {
               console.log(`[SESSION RESTORE] Blocked restoration for banned/rejected user: ${d}. Wiping session.`);
               await stopSession(d);
-              await fs.remove(path.join(userSessionsDir, d)).catch(() => {});
+              const targetUserDir = path.join(userSessionsDir, d);
+              const resolvedTargetUserDir = path.resolve(targetUserDir);
+              if (
+                d &&
+                resolvedTargetUserDir &&
+                resolvedTargetUserDir !== path.resolve(config.USER_SESSIONS_DIR) &&
+                resolvedTargetUserDir.includes(d) &&
+                !resolvedTargetUserDir.endsWith("nancy_main")
+              ) {
+                await fs.remove(resolvedTargetUserDir).catch(() => {});
+              } else {
+                console.warn(`[SESSION RESTORE SAFETY] Prevented deletion of root or invalid directory for banned user ${d}:`, resolvedTargetUserDir);
+              }
             }
           }
         } catch (e) {
@@ -391,6 +449,10 @@ async function stopSession(phone) {
     } catch (e) {}
     activeSessions.delete(phone);
   }
+  try {
+    const { closeUserDb } = require("../lib/db/userDb");
+    await closeUserDb(phone);
+  } catch (e) {}
 }
 
 module.exports = {

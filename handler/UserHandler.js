@@ -41,6 +41,14 @@ async function handleUserMessage(sock, m, userPhone) {
   const fromMe = m.key.fromMe;
   const senderNumber = sender.split("@")[0];
 
+  // GhostWatch: mark sender as replied
+  try {
+    const tracker = require("../lib/tracker");
+    if (tracker.ghostEnabled() && !fromMe && !isGroup && !isNewsletter) {
+      tracker.markReplied(sender);
+    }
+  } catch (err) {}
+
   // Extract body
   const body =
     m.message.conversation ||
@@ -70,8 +78,39 @@ async function handleUserMessage(sock, m, userPhone) {
     if (isAutoReplied) return;
   }
 
-  // Access check: If private mode, only respond to messages sent by the session owner themselves or channel posts
-  if (!settings.open_mode && !fromMe && !isNewsletter) {
+  const ownerJid = config.OWNER_NUMBER.includes("@")
+    ? config.OWNER_NUMBER
+    : `${config.OWNER_NUMBER}@s.whatsapp.net`;
+
+  // Distinguish Nancy Bot Super-Admin from the paired sub-session owner
+  const isBotAdmin = jidNormalizedUser(sender) === jidNormalizedUser(ownerJid);
+  const isSessionOwner = fromMe || jidNormalizedUser(sender) === jidNormalizedUser(sock.user.id);
+  const isAuthorized = isBotAdmin || isSessionOwner || isNewsletter;
+
+  // 🛡️ Group Anti-Link check
+  if (isGroup && body) {
+    const { handleIncomingAntilink } = require("../lib/antilinkHelper");
+    const wasHandled = await handleIncomingAntilink(sock, m, body, isBotAdmin || isSessionOwner);
+    if (wasHandled) return;
+  }
+
+  // Check if sender is registered and approved (active) in the master database
+  const user = await User.findByPk(senderNumber);
+  const isActiveUser = user && user.status === "active";
+
+  // Access check: If private mode, only respond to authorized users, active registered users, or if tagged
+  const ephem = m.message?.ephemeralMessage ? m.message.ephemeralMessage.message : m.message;
+  const contextInfo = ephem?.extendedTextMessage?.contextInfo ||
+                      ephem?.imageMessage?.contextInfo ||
+                      ephem?.videoMessage?.contextInfo;
+  const botJid = sock.user?.id ? jidNormalizedUser(sock.user.id) : null;
+  const mentionedJids = (contextInfo?.mentionedJid || []).map(jidNormalizedUser);
+  const isBotMentioned = botJid && (
+    mentionedJids.includes(botJid) ||
+    (contextInfo?.participant && jidNormalizedUser(contextInfo.participant) === botJid)
+  );
+
+  if (!settings.open_mode && !isAuthorized && !isActiveUser && !isBotMentioned) {
     return;
   }
 
@@ -87,34 +126,64 @@ async function handleUserMessage(sock, m, userPhone) {
     console.error(`[USER HANDLER] Failed to load custom prefix for ${userPhone}:`, e.message);
   }
 
-  if (!body.startsWith(prefix)) return;
+  let isCommand = body.startsWith(prefix);
+  let args = [];
+  let command = "";
 
-  const args = body.slice(prefix.length).trim().split(/ +/);
-  const command = args.shift().toLowerCase();
+  if (isCommand) {
+    args = body.slice(prefix.length).trim().split(/ +/);
+    command = args.shift().toLowerCase();
+  } else if (body.startsWith("-aiskill")) {
+    isCommand = true;
+    args = body.slice("-aiskill".length).trim().split(/ +/);
+    command = "aiskill";
+  } else if (body.startsWith("-qnote")) {
+    isCommand = true;
+    args = body.slice("-qnote".length).trim().split(/ +/);
+    command = "qnote";
+  } else {
+    // Run monitor hooks on any plugins that define monitor or _monitor
+    for (const p of plugins.values()) {
+      const monitorFn = p.monitor || p._monitor;
+      if (typeof monitorFn === "function") {
+        try {
+          const compatM = {
+            key: {
+              remoteJid: from,
+              fromMe: fromMe,
+              id: m.key?.id || m.raw?.key?.id,
+              participant: sender
+            },
+            message: m.message || m.raw?.message
+          };
+          monitorFn(sock, compatM).catch(() => {});
+        } catch (e) {}
+      }
+    }
+    return;
+  }
 
-  const ownerJid = config.OWNER_NUMBER.includes("@")
-    ? config.OWNER_NUMBER
-    : `${config.OWNER_NUMBER}@s.whatsapp.net`;
-
-  // Owner guard checks if this session belongs to the owner, if command sender is owner, or if channel post
-  const isOwner = jidNormalizedUser(sock.user.id) === jidNormalizedUser(ownerJid) || isNewsletter;
-
+  // Send composing presence update to WhatsApp for immediate websocket warmup
+  await sock.sendPresenceUpdate("composing", from).catch(() => {});
 
   // Check if dynamic plugin exists
   const plugin = plugins.get(command);
   if (plugin) {
-    // Guards
-    if (plugin.ownerOnly && !isOwner) {
-      return; // restricted to owner
+    // Guards: ownerOnly is strictly restricted to the real Nancy Bot Owner (isBotAdmin)
+    if (plugin.ownerOnly && !isBotAdmin) {
+      return; // restricted to bot admin
     }
     if (plugin.groupOnly && !isGroup) {
-      return sock.sendMessage(from, { text: "❌ This command can only be used in group chats." }, { quoted: m });
+      return; // restricted to groups, silent return
     }
     if (plugin.privateOnly && (isGroup || isNewsletter)) {
-      return sock.sendMessage(from, { text: "❌ This command can only be used in private chats." }, { quoted: m });
+      return; // restricted to private chats, silent return
     }
 
     const msg = normalizeMessage(m);
+    msg.isBotAdmin = isBotAdmin;
+    msg.isSessionOwner = isSessionOwner;
+    msg.prefix = prefix;
     const db = await getUserDb(userPhone);
 
     try {
@@ -148,6 +217,9 @@ async function handleUserMessage(sock, m, userPhone) {
     }
 
     case "prefix": {
+      if (!isSessionOwner && !isBotAdmin) {
+        return sock.sendMessage(from, { text: "❌ *Access Denied:* Only the session owner can change the prefix." }, { quoted: m });
+      }
       const newPrefix = args[0]?.trim();
       if (!newPrefix) {
         return sock.sendMessage(from, { text: `⚠️ *Usage:* \`${prefix}prefix NEW_PREFIX\`\nExample: \`${prefix}prefix !\`` }, { quoted: m });
@@ -164,7 +236,7 @@ async function handleUserMessage(sock, m, userPhone) {
       break;
     }
 
-    // 👑 OWNER-ONLY COMMAND FORWARDING (allows owner to control bot settings from their sub-session)
+    // 👑 OWNER-ONLY COMMAND FORWARDING (allows Nancy Bot Owner to control bot settings from their sub-session)
     case "approve":
     case "reject":
     case "ban":
@@ -172,9 +244,11 @@ async function handleUserMessage(sock, m, userPhone) {
     case "users":
     case "stats":
     case "open":
-    case "close": {
-      if (!isOwner) return;
-      // We can forward the command to MasterHandler or call it directly by importing
+    case "close":
+    case "broadcast":
+    case "kick":
+    case "expiry": {
+      if (!isBotAdmin) return;
       const { handleMasterMessage } = require("./MasterHandler");
       await handleMasterMessage(sock, m);
       break;

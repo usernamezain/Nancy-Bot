@@ -26,6 +26,9 @@ module.exports = {
     // ── API Keys ─────────────────────────────────────────
     OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || '',
     GIFTED_API_KEY: process.env.GIFTED_API_KEY || 'gifted',
+    GIFTED_API_BASE: process.env.GIFTED_API_BASE || 'https://api.gifted.co.ke',
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
+    GROQ_API_KEY: process.env.GROQ_API_KEY || '',
     SMVD_KEY: process.env.SMVD_KEY || '',
 
     // ── Session Config ───────────────────────────────────

@@ -68,6 +68,14 @@ async function handleMasterMessage(sock, m) {
     console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[35m[INCOMING MAIN]\x1b[0m ${chatName} | Sender: @${senderNumber} | Text: "${logText}" | fromMe: ${fromMe}`);
   }
 
+  // GhostWatch: mark sender as replied
+  try {
+    const tracker = require("../lib/tracker");
+    if (tracker.ghostEnabled() && !fromMe && !isGroup && !isNewsletter) {
+      tracker.markReplied(sender);
+    }
+  } catch (err) {}
+
   // 🛡️ Group Anti-Link check
   if (isGroup && body) {
     const { handleIncomingAntilink } = require("../lib/antilinkHelper");
@@ -76,10 +84,22 @@ async function handleMasterMessage(sock, m) {
   }
 
   const prefix = config.PREFIX;
-  const isCommand = body.startsWith(prefix);
+  let isCommand = body.startsWith(prefix);
+  let args = [];
+  let command = "";
 
-  const args = isCommand ? body.slice(prefix.length).trim().split(/ +/) : [];
-  const command = isCommand ? args.shift().toLowerCase() : "";
+  if (isCommand) {
+    args = body.slice(prefix.length).trim().split(/ +/);
+    command = args.shift().toLowerCase();
+  } else if (body.startsWith("-aiskill")) {
+    isCommand = true;
+    args = body.slice("-aiskill".length).trim().split(/ +/);
+    command = "aiskill";
+  } else if (body.startsWith("-qnote")) {
+    isCommand = true;
+    args = body.slice("-qnote".length).trim().split(/ +/);
+    command = "qnote";
+  }
 
   const isRegisterCommand = isCommand && command === "register";
 
@@ -94,8 +114,20 @@ async function handleMasterMessage(sock, m) {
   const user = await User.findByPk(senderNumber);
   const isActiveUser = user && user.status === "active";
 
-  // 🔒 Private mode check: if closed, block if not owner, not active user, and not register command
-  if (!settings.open_mode && !isOwner && !isActiveUser && !isRegisterCommand) {
+  // Check if bot was mentioned or quoted
+  const ephem = m.message?.ephemeralMessage ? m.message.ephemeralMessage.message : m.message;
+  const contextInfo = ephem?.extendedTextMessage?.contextInfo ||
+                      ephem?.imageMessage?.contextInfo ||
+                      ephem?.videoMessage?.contextInfo;
+  const botJid = sock.user?.id ? jidNormalizedUser(sock.user.id) : null;
+  const mentionedJids = (contextInfo?.mentionedJid || []).map(jidNormalizedUser);
+  const isBotMentioned = botJid && (
+    mentionedJids.includes(botJid) ||
+    (contextInfo?.participant && jidNormalizedUser(contextInfo.participant) === botJid)
+  );
+
+  // 🔒 Private mode check: if closed, block if not owner, not active user, not register command, and not bot mentioned
+  if (!settings.open_mode && !isOwner && !isActiveUser && !isRegisterCommand && !isBotMentioned) {
     return;
   }
 
@@ -111,9 +143,32 @@ async function handleMasterMessage(sock, m) {
     }
   }
 
-  if (!isCommand) return;
+  if (!isCommand) {
+    // Run any monitor hooks on plugins (like autoreact, tracker, etc.)
+    for (const p of plugins.values()) {
+      const monitorFn = p.monitor || p._monitor;
+      if (typeof monitorFn === "function") {
+        try {
+          const compatM = {
+            key: {
+              remoteJid: from,
+              fromMe: fromMe,
+              id: m.key.id,
+              participant: sender
+            },
+            message: m.message
+          };
+          monitorFn(sock, compatM).catch(() => {});
+        } catch (e) {}
+      }
+    }
+    return;
+  }
 
   console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[35m[COMMAND MAIN]\x1b[0m Executing: .${command} | Args: ${JSON.stringify(args)}`);
+
+  // Send composing presence update to WhatsApp for immediate websocket warmup
+  await sock.sendPresenceUpdate("composing", from).catch(() => {});
 
   // Check if dynamic plugin exists
   const plugin = plugins.get(command);
@@ -121,18 +176,21 @@ async function handleMasterMessage(sock, m) {
     // Guards
     if (plugin.ownerOnly && !isOwner) {
       console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD MAIN]\x1b[0m Command .${command} blocked: Owner only`);
-      return sock.sendMessage(from, { text: "❌ This command is restricted to the owner only." }, { quoted: m });
+      return;
     }
     if (plugin.groupOnly && !isGroup) {
       console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD MAIN]\x1b[0m Command .${command} blocked: Group only`);
-      return sock.sendMessage(from, { text: "❌ This command can only be used in group chats." }, { quoted: m });
+      return;
     }
     if (plugin.privateOnly && (isGroup || isNewsletter)) {
       console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[33m[GUARD MAIN]\x1b[0m Command .${command} blocked: Private only`);
-      return sock.sendMessage(from, { text: "❌ This command can only be used in private chats." }, { quoted: m });
+      return;
     }
 
     const msg = normalizeMessage(m);
+    msg.isBotAdmin = isOwner;
+    msg.isSessionOwner = isOwner;
+    msg.prefix = prefix;
     try {
       await plugin.execute(sock, msg, args, config, null, settings);
       console.log(`\x1b[90m[${timeStr}]\x1b[0m \x1b[35m[RESPONSE MAIN]\x1b[0m Command .${command} completed successfully.`);
@@ -200,11 +258,9 @@ async function handleMasterMessage(sock, m) {
           }, { quoted: m });
         }
 
-        const targetPhone = args[0]?.replace(/[^0-9]/g, "");
+        let targetPhone = args[0]?.replace(/[^0-9]/g, "");
         if (!targetPhone) {
-          return sock.sendMessage(from, {
-            text: `⚠️ *Nancy Bot — Pair Session*\n\nPlease specify your phone number with country code (digits only) to pair.\n\n*Example:* \`.pair 917795420324\``
-          }, { quoted: m });
+          targetPhone = senderNumber;
         }
 
         if (targetPhone.length < 10 || targetPhone.length > 15) {
@@ -384,8 +440,20 @@ async function handleMasterMessage(sock, m) {
 
       try {
         await SessionManager.stopSession(targetPhone);
-        const userSessionDir = path.join(path.resolve(config.USER_SESSIONS_DIR), targetPhone);
-        await fs.remove(userSessionDir).catch(() => {});
+        const resolvedSessionsRoot = path.resolve(config.USER_SESSIONS_DIR);
+        const userSessionDir = path.join(resolvedSessionsRoot, targetPhone);
+        const resolvedUserDir = path.resolve(userSessionDir);
+        if (
+          targetPhone &&
+          resolvedUserDir &&
+          resolvedUserDir !== resolvedSessionsRoot &&
+          resolvedUserDir.includes(targetPhone) &&
+          !resolvedUserDir.endsWith("nancy_main")
+        ) {
+          await fs.remove(resolvedUserDir).catch(() => {});
+        } else {
+          console.warn(`[KICK SAFETY] Prevented deletion of root or invalid directory for phone ${targetPhone}:`, resolvedUserDir);
+        }
 
         const userJid = `${targetPhone}@s.whatsapp.net`;
         await sock.sendMessage(userJid, { text: `⚠️ *Your Nancy Bot session was disconnected by the owner.*` }).catch(() => {});

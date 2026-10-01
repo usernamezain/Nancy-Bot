@@ -11,11 +11,11 @@ const moment = require("moment-timezone");
 
 module.exports = {
   name: "gitclone",
-  aliases: ["clone", "gitdown"],
+  aliases: ["gitdown", "gitzip"],
   category: "downloader",
   description: "Download a public GitHub repository as a ZIP archive, complete with file analysis and README metadata.",
-  usage: ".clone <github_url_or_shorthand>",
-  example: ".clone expressjs/express",
+  usage: ".gitclone <github_url_or_shorthand>",
+  example: ".gitclone expressjs/express",
 
   async execute(sock, msg, args, config) {
     const { chatId, sender } = msg;

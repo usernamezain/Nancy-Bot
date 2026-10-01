@@ -1,3 +1,4 @@
+const { jidNormalizedUser } = require("@whiskeysockets/baileys");
 const masterDb = require("../../../lib/db/master");
 
 module.exports = {
@@ -8,6 +9,20 @@ module.exports = {
   async execute(sock, m, args, config, db, settings) {
     const from = m.chatId;
     const raw = m.raw;
+
+    const ownerJid = config.OWNER_NUMBER.includes("@")
+      ? config.OWNER_NUMBER
+      : `${config.OWNER_NUMBER}@s.whatsapp.net`;
+    const sender = m.sender || raw.key?.participant || from;
+    const isBotAdmin = jidNormalizedUser(sender) === jidNormalizedUser(ownerJid);
+    const isSessionOwner = raw.key?.fromMe || (sock.user?.id && jidNormalizedUser(sender) === jidNormalizedUser(sock.user.id));
+
+    if (!db && !isBotAdmin) {
+      return sock.sendMessage(from, { text: "❌ *Access Denied:* Only the bot owner can configure master anti-delete settings." }, { quoted: raw });
+    }
+    if (db && !isSessionOwner && !isBotAdmin) {
+      return sock.sendMessage(from, { text: "❌ *Access Denied:* Only the session owner can configure anti-delete settings." }, { quoted: raw });
+    }
 
     // Determine settings table
     let SettingModel;

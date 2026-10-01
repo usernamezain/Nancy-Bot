@@ -12,7 +12,7 @@ const makki = require("../../../lib/makki");
 // ── Text-to-Image Plugin (.tti) ──────────────────────────────────────────────
 const ttiPlugin = {
   name: "tti",
-  aliases: ["generate", "paint", "flux", "draw"],
+  aliases: ["generate", "paint", "fluxdev", "draw"],
   category: "fun",
   description: "Generate high-quality AI images from a text description (Flux Dev).",
   usage: ".tti <prompt> [--ratio <ratio>]",
@@ -356,13 +356,13 @@ const ptvPlugin = {
   }
 };
 
-// ── AI Menu Plugin (.ai) ─────────────────────────────────────────────────────
+// ── AI Menu Plugin (.pixelster) ─────────────────────────────────────────────
 const aiMenuPlugin = {
-  name: "ai",
-  aliases: ["pixelster", "aimenu", "aigenerate"],
+  name: "pixelster",
+  aliases: ["aimenu", "aigenerate", "pixelmenu"],
   category: "fun",
   description: "Display the PixelSter AI Generation Suite menu.",
-  usage: ".ai",
+  usage: ".pixelster",
 
   async execute(sock, m, args, config) {
     const from = m.chatId || m.raw?.key?.remoteJid;

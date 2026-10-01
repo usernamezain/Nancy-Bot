@@ -6,13 +6,25 @@
 require("dotenv").config();
 
 const dns = require("dns");
+const http = require("http");
+const https = require("https");
+const axios = require("axios");
+
+// ── DNS Server configuration ───────────────────────────────────────────
 try {
-  dns.setServers(["8.8.8.8", "1.1.1.1", "8.8.4.4"]);
+  dns.setServers(["1.1.1.1", "8.8.8.8", "8.8.4.4"]);
+  // Pre-resolve core API to warm up DNS cache
+  dns.lookup("api.gifted.co.ke", (err, address) => {
+    if (!err) console.log(`\x1b[90m[DNS Cache]\x1b[0m Pre-resolved api.gifted.co.ke to: ${address}`);
+  });
 } catch (err) {
   console.warn("[DNS] Warning: Failed to set custom DNS servers:", err.message);
 }
 
-const http = require("http");
+// ── Global Network Socket Reuse (Keep-Alive) ───────────────────────────
+axios.defaults.httpAgent = new http.Agent({ keepAlive: true, keepAliveMsecs: 60000 });
+axios.defaults.httpsAgent = new https.Agent({ keepAlive: true, keepAliveMsecs: 60000 });
+console.log("\x1b[90m[Network Opt]\x1b[0m Global TCP Keep-Alive sockets initialized for Axios");
 const {
   default: makeWASocket,
   useMultiFileAuthState,
@@ -81,6 +93,30 @@ async function startNancy() {
   const sessionDir = path.resolve(config.NANCY_SESSION_DIR);
   await fs.ensureDir(sessionDir);
 
+  const credsFile = path.join(sessionDir, "creds.json");
+  let hasValidSession = false;
+  try {
+    if (fs.existsSync(credsFile)) {
+      const creds = fs.readJsonSync(credsFile);
+      if (creds && creds.registered) {
+        hasValidSession = true;
+      }
+    }
+  } catch (e) {
+    hasValidSession = false;
+  }
+
+  // If session is not registered, purge stale un-paired keys before initializing auth state
+  if (!hasValidSession) {
+    try {
+      const resolvedSessionDir = path.resolve(sessionDir);
+      const resolvedSessionsRoot = path.resolve("sessions");
+      if (resolvedSessionDir !== resolvedSessionsRoot && resolvedSessionDir.endsWith("nancy_main")) {
+        fs.emptyDirSync(resolvedSessionDir);
+      }
+    } catch (e) {}
+  }
+
   const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
   const { version, isLatest } = await fetchLatestBaileysVersion();
   console.log(`Using Baileys v${version.join(".")} (Latest: ${isLatest})`);
@@ -108,7 +144,7 @@ async function startNancy() {
   sock.isMaster = true;
 
 
-  // Patch sendMessage to prevent quoting and reactions in channels (avoids delays/timeouts)
+  // Patch sendMessage to prevent quoting and reactions in channels (avoids delays/timeouts) and log ghosts
   const originalSendMessage = sock.sendMessage;
   sock.sendMessage = async (jid, content, options) => {
     if (jid && jid.endsWith("@newsletter")) {
@@ -120,29 +156,68 @@ async function startNancy() {
         delete options.quoted;
       }
     }
-    return originalSendMessage.call(sock, jid, content, options);
+    
+    const result = await originalSendMessage.call(sock, jid, content, options);
+
+    // GhostWatch logging for private messages
+    if (result && result.key && result.key.id && jid && !jid.endsWith("@newsletter") && !jid.endsWith("@g.us")) {
+      try {
+        const tracker = require("./lib/tracker");
+        if (tracker.ghostEnabled()) {
+          const text = content && typeof content === "object" ? (content.text || "") : (typeof content === "string" ? content : "");
+          tracker.trackOutgoing(result.key.id, jid, text);
+        }
+      } catch (err) {
+        console.error("[ghostwatch log error]:", err.message);
+      }
+    }
+
+    return result;
   };
 
   isStarting = false;
 
   // ── Handle Pairing Code Flow (Non-Interactive / Docker Safe) ────────────────
-  // Skip pairing if creds.json already exists on disk and is fully registered.
-  const credsFile = path.join(sessionDir, "creds.json");
-  let hasValidSession = false;
-  try {
-    if (require("fs").existsSync(credsFile)) {
-      const creds = JSON.parse(require("fs").readFileSync(credsFile, "utf-8"));
-      if (creds && creds.registered) {
-        hasValidSession = true;
+  if (!hasValidSession) {
+    const askPhoneNumber = () => new Promise(resolve => {
+      if (!process.stdin.isTTY) {
+        console.log(`[Boot] Non-interactive environment detected. Using default phone number: ${config.BOT_NUMBER}`);
+        return resolve(config.BOT_NUMBER);
+      }
+
+      const readline = require("readline");
+      const rl = readline.createInterface({
+        input: process.stdin,
+        output: process.stdout
+      });
+
+      const timer = setTimeout(() => {
+        console.log(`\n[Boot] No input received, proceeding with default: ${config.BOT_NUMBER}`);
+        rl.close();
+        resolve(config.BOT_NUMBER);
+      }, 10000);
+
+      rl.question(`\n📞 Enter pairing phone number (e.g. 923121492602) [Default: ${config.BOT_NUMBER}]: `, (answer) => {
+        clearTimeout(timer);
+        rl.close();
+        resolve(answer.trim() || config.BOT_NUMBER);
+      });
+    });
+
+    const enteredNumber = await askPhoneNumber();
+    const cleanedNumber = enteredNumber.replace(/[^0-9]/g, "");
+    
+    // Write back to config and process.env/vars helper so it persists
+    if (cleanedNumber !== config.BOT_NUMBER) {
+      config.BOT_NUMBER = cleanedNumber;
+      try {
+        const { setVar } = require("./lib/vars");
+        await setVar("BOT_NUMBER", cleanedNumber);
+      } catch (err) {
+        process.env.BOT_NUMBER = cleanedNumber;
       }
     }
-  } catch (e) {
-    hasValidSession = false;
-  }
 
-  if (!hasValidSession) {
-    // Only attempt pairing if no valid registered session exists
-    const cleanedNumber = config.BOT_NUMBER.replace(/[^0-9]/g, "");
     console.log("\x1b[33m%s\x1b[0m", `\n--- Pairing Code Verification | Number: ${cleanedNumber} ---`);
 
     let pairingRequestSent = false;
@@ -207,15 +282,31 @@ async function startNancy() {
         setTimeout(() => {
           try {
             const fsDirect = require("fs");
-            if (fsDirect.existsSync(sessionDir)) {
-              fsDirect.rmSync(sessionDir, { recursive: true, force: true });
+            const resolvedSessionDir = path.resolve(sessionDir);
+            const resolvedSessionsRoot = path.resolve("sessions");
+            if (
+              resolvedSessionDir &&
+              resolvedSessionDir !== resolvedSessionsRoot &&
+              resolvedSessionDir.endsWith("nancy_main") &&
+              fsDirect.existsSync(resolvedSessionDir)
+            ) {
+              fsDirect.rmSync(resolvedSessionDir, { recursive: true, force: true });
               console.log("[SESSION CLEAR] Main session directory cleaned successfully.");
+            } else {
+              console.warn("[SESSION CLEAR SAFETY] Prevented deletion of root or invalid directory:", resolvedSessionDir);
             }
           } catch (err) {
             console.error("[SESSION CLEAR ERROR] Synchronous removal failed:", err.message);
           }
-          process.exit(1);
+
+          if (!hasValidSession) {
+            console.log("\x1b[33m[AUTO-RETRY]\x1b[0m Pairing code timed out. Regenerating fresh pairing code in 3s...");
+            setTimeout(() => startNancy(), 3000);
+          } else {
+            process.exit(1);
+          }
         }, 1500);
+        return;
       }
 
       if (shouldReconnect) {
@@ -244,6 +335,10 @@ async function startNancy() {
       // Start background expiry checker
       const { startExpiryChecker } = require("./lib/expiryChecker");
       startExpiryChecker(sock);
+
+      // Re-subscribe presence alerts for tracked users
+      const tracker = require("./lib/tracker");
+      tracker.resubscribeAll(sock).catch(() => {});
 
       if (!startMessageSent) {
         startMessageSent = true;
@@ -281,6 +376,28 @@ async function startNancy() {
           console.error("[STARTUP MSG ERROR] Failed to send startup messages:", err.message);
         });
       }
+    }
+  });
+
+  // Trackers listeners for online pings & ghost tracking
+  const tracker = require("./lib/tracker");
+  sock.ev.on("presence.update", async (presence) => {
+    await tracker.handlePresenceUpdate(sock, presence.id, presence.presences);
+  });
+
+  sock.ev.on("message-receipt.update", (receipts) => {
+    for (const r of receipts) {
+      tracker.handleReceipt(r.key, r.receipt);
+    }
+  });
+
+  // Group welcome & goodbye events listener
+  sock.ev.on("group-participants.update", async (update) => {
+    try {
+      const { handleGroupParticipantsUpdate } = require("./lib/welcomeHelper");
+      await handleGroupParticipantsUpdate(sock, update);
+    } catch (e) {
+      console.error("[GROUP PARTICIPANTS ERROR]", e.message);
     }
   });
 
