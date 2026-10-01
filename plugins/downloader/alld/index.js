@@ -132,16 +132,64 @@ module.exports = {
         }
       }
 
-      // Route 3: YouTube (using local @distube/ytdl-core, passes URL directly to prevent high RAM load)
+      // Route 3: YouTube (Gifted savetubemp4 -> btch -> ytdl-core)
       if (url.includes("youtube.com") || url.includes("youtu.be")) {
-        await sock.sendMessage(from, { text: "📥 *Routing to local YouTube downloader...*", edit: loadingMsg.key });
-        const info = await ytdl.getInfo(url);
-        const formats = ytdl.filterFormats(info.formats, "audioandvideo");
-        const bestFormat = formats.find(f => f.container === "mp4") || formats[0];
-        if (bestFormat) {
+        await sock.sendMessage(from, { text: "📥 *Routing to YouTube downloader...*", edit: loadingMsg.key });
+        const apikey = config.GIFTED_API_KEY || "gifted";
+        const apiBase = config.GIFTED_API_BASE || "https://api.gifted.co.ke";
+
+        let videoBuffer = null;
+        let title = "YouTube Video";
+
+        // 3a. Gifted savetubemp4
+        try {
+          const res = await axios.get(`${apiBase}/api/download/savetubemp4?apikey=${apikey}&url=${encodeURIComponent(url)}`, { timeout: 15000 });
+          if (res.data?.success && res.data?.result?.download_url) {
+            title = res.data.result.title || title;
+            const { data } = await axios.get(res.data.result.download_url, {
+              responseType: "arraybuffer",
+              timeout: 60000,
+              headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }
+            });
+            videoBuffer = Buffer.from(data);
+          }
+        } catch (err) {
+          console.warn("[alld] Gifted savetubemp4 failed:", err.message);
+        }
+
+        // 3b. btch-downloader fallback
+        if (!videoBuffer) {
+          try {
+            const btch = require("btch-downloader");
+            const dlRes = await btch.youtube(url);
+            if (dlRes && dlRes.status && dlRes.mp4) {
+              videoBuffer = await fetchBuffer(dlRes.mp4);
+              title = dlRes.title || title;
+            }
+          } catch (btchErr) {
+            console.warn("[alld] btch.youtube fallback failed:", btchErr.message);
+          }
+        }
+
+        // 3c. ytdl-core fallback
+        if (!videoBuffer) {
+          try {
+            const info = await ytdl.getInfo(url);
+            const formats = ytdl.filterFormats(info.formats, "audioandvideo");
+            const bestFormat = formats.find(f => f.container === "mp4") || formats[0];
+            if (bestFormat?.url) {
+              videoBuffer = await fetchBuffer(bestFormat.url);
+              title = info.videoDetails?.title || title;
+            }
+          } catch (ytdlErr) {
+            console.warn("[alld] ytdl-core fallback failed:", ytdlErr.message);
+          }
+        }
+
+        if (videoBuffer) {
           await sock.sendMessage(from, {
-            video: { url: bestFormat.url },
-            caption: `🎥 *YouTube Video:* ${info.videoDetails.title}\n\n_Nancy Bot_`
+            video: videoBuffer,
+            caption: `🎥 *YouTube Video:* ${title}\n\n_Nancy Bot_`
           }, { quoted: raw });
           await sock.sendMessage(from, { delete: loadingMsg.key }).catch(() => {});
           await react("✅");

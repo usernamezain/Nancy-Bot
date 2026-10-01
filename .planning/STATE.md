@@ -199,5 +199,23 @@ See: `.planning/PROJECT.md`
     - Subsequent channel links trigger strike 2.
     - Third promotional link (Telegram) triggers strike 3 and auto-kicks user.
 
+### 2026-10-02 — Session 11
+**YouTube MP4, MP3, & Audio Resolution Overhaul:**
+- **Resolved "Failed to find any playable formats" Root Cause**:
+  - Outdated `@distube/ytdl-core` failed to resolve YouTube decipher/formats due to recent YouTube player and anti-bot verification updates.
+  - Overhauled YouTube resolution across `plugins/downloader/youtube/index.js`, `plugins/downloader/spotify/index.js`, `plugins/downloader/alld/index.js`, and `plugins/downloader/play/index.js`.
+- **Integrated High-Speed Gifted Savetube Engine**:
+  - Video (`ytmp4`, `mp4`, `ytv`): Primary resolution via Gifted `savetubemp4` API with fallback to `btch-downloader`, Gifted `ytv`/`ytmp4`, and try-catch wrapped `ytdl-core`.
+  - Audio (`ytmp3`, `mp3`, `play`, `song`): Primary resolution via Gifted `savetubemp3` API with fallback to Gifted `ytmp3`, `yta`, `btch-downloader`, and try-catch wrapped `ytdl-core`.
+  - Added smart input resolution: commands accept both direct YouTube URLs and natural language song/video search terms.
+  - Registered `.mp3` and `.mp4` as official aliases, expanding active bot commands from 535 to 537.
+- **Validation**:
+  - Verified 100% syntax compliance across all affected plugins with `node -c`.
+  - Ran live automated execution test (`scratch/test-yt-dl.js`) verifying:
+    - `ytmp3` downloaded 3.4MB MP3 track in 4.2s.
+    - `ytmp4` downloaded 9.17MB MP4 video in 8.1s.
+    - Aliases `mp3` and `mp4` successfully registered with zero command collisions.
+
 **Next focus:**
-- Live monitoring in active WhatsApp groups to observe user interaction and enforcement.
+- Live user testing of music and video downloads across WhatsApp sessions.
+

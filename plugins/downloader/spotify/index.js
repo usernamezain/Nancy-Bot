@@ -124,29 +124,54 @@ module.exports = {
       await sock.sendMessage(from, { text: `🎵 *Audio match found!* Downloading track...`, edit: loadingMsg.key });
       await react("📥");
 
-      // 3. Download Audio (Primary: btch-downloader | Fallback: ytdl-core)
+      // 3. Download Audio (Primary: Gifted savetubemp3 | Secondary: btch-downloader | Fallback: ytdl-core)
       let audioBuffer = null;
       let successMethod = "";
 
+      const apikey = config.GIFTED_API_KEY || "gifted";
+      const apiBase = config.GIFTED_API_BASE || "https://api.gifted.co.ke";
+
+      // 3a. Gifted savetubemp3
       try {
-        const downloadRes = await btch.youtube(videoUrl);
-        if (downloadRes && downloadRes.status && downloadRes.mp3) {
-          audioBuffer = await fetchBuffer(downloadRes.mp3);
-          successMethod = "btch";
+        const dlRes = await axios.get(`${apiBase}/api/download/savetubemp3?apikey=${apikey}&url=${encodeURIComponent(videoUrl)}`, { timeout: 15000 });
+        if (dlRes.data?.success && dlRes.data?.result?.download_url) {
+          const { data } = await axios.get(dlRes.data.result.download_url, {
+            responseType: "arraybuffer",
+            timeout: 60000,
+            headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }
+          });
+          audioBuffer = Buffer.from(data);
+          successMethod = "gifted-savetube";
         }
-      } catch (dlErr) {
-        console.warn("[spotify] btch.youtube download failed, falling back to ytdl-core:", dlErr.message);
+      } catch (err) {
+        console.warn("[spotify] Gifted savetubemp3 failed, trying btch fallback:", err.message);
       }
 
+      // 3b. btch-downloader
       if (!audioBuffer) {
-        // Fallback: ytdl-core
-        const info = await ytdl.getInfo(videoUrl);
-        const bestAudio = ytdl.chooseFormat(info.formats, { filter: "audioonly", quality: "highestaudio" });
-        if (!bestAudio) {
-          throw new Error("No download link found for audio stream.");
+        try {
+          const downloadRes = await btch.youtube(videoUrl);
+          if (downloadRes && downloadRes.status && downloadRes.mp3) {
+            audioBuffer = await fetchBuffer(downloadRes.mp3);
+            successMethod = "btch";
+          }
+        } catch (dlErr) {
+          console.warn("[spotify] btch.youtube download failed, falling back to ytdl-core:", dlErr.message);
         }
-        audioBuffer = await fetchBuffer(bestAudio.url);
-        successMethod = "ytdl";
+      }
+
+      // 3c. Fallback: ytdl-core
+      if (!audioBuffer) {
+        try {
+          const info = await ytdl.getInfo(videoUrl);
+          const bestAudio = ytdl.chooseFormat(info.formats, { filter: "audioonly", quality: "highestaudio" });
+          if (bestAudio?.url) {
+            audioBuffer = await fetchBuffer(bestAudio.url);
+            successMethod = "ytdl";
+          }
+        } catch (ytdlErr) {
+          console.warn("[spotify] ytdl-core fallback failed:", ytdlErr.message);
+        }
       }
 
       if (!audioBuffer || audioBuffer.length === 0) {

@@ -100,22 +100,32 @@ module.exports = {
       let duration = "0:00";
       let thumbnail = "";
 
-      // ── Step 1: Search YouTube ──────────────────────────────────────────────
-      // Try Gifted API search first
-      try {
-        const searchUrl = `${apiBase}/api/search/yts?apikey=${apikey}&query=${encodeURIComponent(query)}`;
-        const { data: searchData } = await axios.get(searchUrl, { timeout: 10000 });
-        const list = searchData?.results || searchData?.result || [];
-        const video = list.find(x => x.type === "video") || list[0];
-        if (video) {
-          videoUrl = video.url;
-          title = video.title || query;
-          channel = video.author?.name || channel;
-          duration = video.timestamp || video.duration?.timestamp || duration;
-          thumbnail = video.image || video.thumbnail || "";
+      // ── Step 1: Detect Direct URL or Search YouTube ─────────────────────────
+      const YT_URL_REGEX = /(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i;
+      const isUrlMatch = query.match(YT_URL_REGEX);
+      if (isUrlMatch) {
+        const videoId = isUrlMatch[1];
+        videoUrl = videoId ? `https://www.youtube.com/watch?v=${videoId}` : query;
+        title = "YouTube Audio";
+      }
+
+      // Try Gifted API search first if not a direct URL
+      if (!videoUrl) {
+        try {
+          const searchUrl = `${apiBase}/api/search/yts?apikey=${apikey}&query=${encodeURIComponent(query)}`;
+          const { data: searchData } = await axios.get(searchUrl, { timeout: 10000 });
+          const list = searchData?.results || searchData?.result || [];
+          const video = list.find(x => x.type === "video") || list[0];
+          if (video) {
+            videoUrl = video.url;
+            title = video.title || query;
+            channel = video.author?.name || channel;
+            duration = video.timestamp || video.duration?.timestamp || duration;
+            thumbnail = video.image || video.thumbnail || "";
+          }
+        } catch (searchErr) {
+          console.warn("[play] Gifted yts search failed, falling back:", searchErr.message);
         }
-      } catch (searchErr) {
-        console.warn("[play] Gifted yts search failed, falling back:", searchErr.message);
       }
 
       // Fallback search via btch-downloader if needed
