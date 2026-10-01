@@ -178,11 +178,26 @@ See: `.planning/PROJECT.md`
 - **Validation**:
   - Verified 100% syntax compliance across all project files (`node -c`).
   - Verified PluginLoader successfully registers all 535 active commands/aliases with 0 collisions.
+### 2026-10-02 — Session 10
+**Promotional Anti-Link Filtering (WhatsApp Groups/Channels & Telegram Exclusivity):**
+- **Refined Anti-Link Detection Scope (`lib/antilinkHelper.js`)**:
+  - Replaced generic URL regex (`/https?:\/\/[^\s]+/i`) with targeted regex filters matching only promotional links:
+    - WhatsApp Group invites (`chat.whatsapp.com/...`)
+    - WhatsApp Channels (`whatsapp.com/channel/...` and `wa.me/channel/...`)
+    - Telegram Groups & Channels (`t.me/...`, `telegram.me/...`, `telegram.dog/...`)
+  - Whitelisted non-promotional and educational links (e.g., YouTube, GitHub, Instagram, TikTok, Twitter, general blog & documentation URLs) so regular link sharing is never blocked or penalized.
+  - Enhanced admin alert and warning notifications to distinguish the specific promotional link type (WhatsApp Group, WhatsApp Channel, Telegram).
+  - Maintained complete group administration protection: group admin/owner bypass, admin notification with tag mentions, warning strike increments (1-3), and automatic participant removal upon 3 strikes.
+- **Updated Plugin Documentation & UX (`plugins/group/antilink.js`)**:
+  - Updated command description, status report, and enable messages to explicitly specify that only WhatsApp and Telegram promotional links are monitored, while general web links remain allowed.
+- **Validation**:
+  - Verified 100% syntax compliance across modified files with `node -c`.
+  - Executed automated unit tests (`scratch/test-antilink-filter.js`) verifying:
+    - YouTube and GitHub links are ignored (allowed through).
+    - Group admins can post promotional links without triggering warnings.
+    - Non-admin users posting WhatsApp group links receive strike 1 and have message deleted.
+    - Subsequent channel links trigger strike 2.
+    - Third promotional link (Telegram) triggers strike 3 and auto-kicks user.
 
 **Next focus:**
-- Monitor real-world group administration events and bot message flow during live WhatsApp usage.
-
-
-
-
-
+- Live monitoring in active WhatsApp groups to observe user interaction and enforcement.

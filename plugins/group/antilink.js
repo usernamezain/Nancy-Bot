@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //  NANCY BOT — Group Anti-Link Toggle (.antilink)
-//  Toggles automatic deletion and warnings for external links in group chats.
+//  Toggles automatic deletion and warnings for promotional links
+//  (WhatsApp Groups/Channels & Telegram Links) in group chats.
 //  Group Admin or Owner only.
 //  Commands: .antilink, .antilinktoggle
 // ─────────────────────────────────────────────────────────────────────────────
@@ -14,7 +15,7 @@ module.exports = {
   name: "antilink",
   aliases: ["antilinktoggle"],
   category: "group",
-  description: "Toggle automatic link deletion and warnings in this group. Admin only.",
+  description: "Toggle automatic deletion and warnings for WhatsApp & Telegram promotional links in this group. Admin only.",
   usage: ".antilink [on|off]",
   example: ".antilink on",
   groupOnly: true,
@@ -56,7 +57,9 @@ module.exports = {
       const isEnabled = enabledGroups.includes(from);
       return sock.sendMessage(from, {
         text: `🛡️ *Group Anti-Link System*\n\n` +
-              `• *Status:* ${isEnabled ? "🟢 Enabled" : "🔴 Disabled"}\n\n` +
+              `• *Status:* ${isEnabled ? "🟢 Enabled" : "🔴 Disabled"}\n` +
+              `• *Protected:* WhatsApp Groups/Channels & Telegram Links\n` +
+              `• *Allowed:* YouTube, GitHub, & general links\n\n` +
               `*Usage:* \`${config.PREFIX}antilink [on|off]\` to toggle.`
       }, { quoted: raw });
     }
@@ -68,14 +71,16 @@ module.exports = {
       }
       enabledGroups.push(from);
       await fs.writeJson(antilinkPath, enabledGroups);
-      return sock.sendMessage(from, { text: "🛡️ *Anti-Link Enabled!* Links sent by non-admins will be deleted, admins mentioned, and users warned (max 3 warnings)." }, { quoted: raw });
+      return sock.sendMessage(from, { 
+        text: `🛡️ *Anti-Link Enabled!* Promotional links (WhatsApp & Telegram groups/channels) sent by non-admins will be deleted, admins alerted, and users warned (max 3 warnings before auto-kick).\n\n_Note: Non-promotional links like YouTube and GitHub are allowed._` 
+      }, { quoted: raw });
     } else if (mode === "off" || mode === "disable") {
       if (!enabledGroups.includes(from)) {
         return sock.sendMessage(from, { text: "🛡️ Anti-Link is already *disabled* in this group." }, { quoted: raw });
       }
       enabledGroups = enabledGroups.filter(id => id !== from);
       await fs.writeJson(antilinkPath, enabledGroups);
-      return sock.sendMessage(from, { text: "🛡️ *Anti-Link Disabled!* Links are now allowed." }, { quoted: raw });
+      return sock.sendMessage(from, { text: "🛡️ *Anti-Link Disabled!* All links are now allowed in this group." }, { quoted: raw });
     } else {
       return sock.sendMessage(from, { text: `⚠️ Invalid option. Use: \`.antilink on\` or \`.antilink off\`.` }, { quoted: raw });
     }
