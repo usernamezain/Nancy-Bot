@@ -236,5 +236,25 @@ See: `.planning/PROJECT.md`
     - `.prompt` command generated structured RCTE prompt.
     - Total active bot commands/aliases expanded from 537 to 541 with zero collisions.
 
+### 2026-10-02 — Session 13
+**Multi-Device Message Retry & Decryption Resolution ("Waiting for this message. This may take a while"):**
+- **Identified Root Cause**:
+  - In WhatsApp's multi-device architecture (Signal Protocol Double Ratchet + Sender Key distribution), when messages are sent between linked devices (Mobile Phone [device 0], Laptop WhatsApp Web [device 1], Baileys Companion Bot [device 2]) or when ratchet keys desync, WhatsApp sends `<receipt type="retry">` stanzas requesting the original message re-encrypted for the receiving device.
+  - Because `makeWASocket` was missing the `getMessage` option in both `index.js` and `core/SessionManager.js`, Baileys dropped every retry request with `undefined`. Consequently, WhatsApp on mobile never received the re-encrypted message or keys and was left permanently displaying *"Waiting for this message. This may take a while."*
+- **Implemented Two-Tier Message Store (`lib/messageStore.js`)**:
+  - **L1 In-Memory Cache**: High-speed `NodeCache` with 24-hour TTL storing raw `proto.IMessage` objects indexed by message ID, remote JID, and participant JID for O(1) synchronous lookup.
+  - **L2 SQLite Durable Store**: Augmented `Message` model in `lib/db/master.js` with `rawMessage` (JSON) and `fromMe` fields with safe column migrations in `initDatabase()`. Allows Baileys to fulfill retry requests even across bot restarts.
+  - **Baileys `getMessage` Callback**: Resolves `proto.Message.fromObject(...)` from L1 cache or L2 database fallback.
+  - **Shared Retry & Device Caches**: Exported `msgRetryCounterCache` (1h TTL) and `userDevicesCache` (5min TTL) preventing retry storms and caching linked device identities.
+- **Connected Store into Nancy Core (`index.js` & `core/SessionManager.js`)**:
+  - Hooked `getMessage`, `msgRetryCounterCache`, `userDevicesCache`, `maxMsgRetryCount: 5`, and `retryRequestDelayMs: 2000` into both `index.js` and `core/SessionManager.js`.
+  - Patched `sock.sendMessage` across main session and sub-sessions to cache outgoing messages into L1 memory and L2 database.
+  - Hooked `messages.upsert` to cache all incoming messages immediately for multi-device retry resolution.
+  - Removed obsolete `shouldSyncHistoryDevices: false` property.
+- **Verification**:
+  - Syntax checked all modified files with `node -c` (0 errors).
+  - Executed comprehensive end-to-end integration test verifying L1 cache retrieval, SQLite persistence, L1 cache flush recovery, outgoing message caching, and Baileys protobuf serialization roundtrip.
+
 **Next focus:**
-- Live user testing of `.prompt` and technical AI conversations across WhatsApp chats.
+- Monitor multi-device sync performance across active phone, laptop, and bot sessions.
+

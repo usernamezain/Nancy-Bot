@@ -49,6 +49,13 @@ setupNoiseFilter();
 const { handleMasterMessage } = require("./handler/MasterHandler");
 const { initDatabase } = require("./lib/db/master");
 const { getMessageTimestamp } = require("./lib/utils");
+const {
+  getMessage,
+  storeMessage,
+  saveOutgoingMessage,
+  msgRetryCounterCache,
+  userDevicesCache
+} = require("./lib/messageStore");
 
 // ── Hugging Face Health-Check Server ────────────────────────────────────────
 // HF Spaces kills containers that don't listen on port 7860.
@@ -67,9 +74,6 @@ http.createServer((req, res) => {
 }).listen(HF_PORT, "0.0.0.0", () => {
   console.log(`[HF] Health-check server listening on port ${HF_PORT} at 0.0.0.0`);
 });
-
-// Message retry cache
-const msgRetryCounterCache = new NodeCache();
 
 // Message de-duplication cache (prevents duplicate execution of same message ID)
 const processedMsgCache = new NodeCache({ stdTTL: 600 });
@@ -131,18 +135,18 @@ async function startNancy() {
     browser: Browsers.macOS("Chrome"), // macOS Chrome is optimized for WhatsApp Web pairing code push notifications
     printQRInTerminal: false,
     msgRetryCounterCache,
+    userDevicesCache,
+    getMessage, // Resolves missing keys/messages for multi-device retry receipts
     markOnlineOnConnect: true, // Set to true to ensure instant message delivery and response speeds
     retryRequestDelayMs: 2000,
-    maxMsgRetryCount: 3,
+    maxMsgRetryCount: 5,
     fireInitQueries: false, // Set to false to reduce startup queries and lag
-    shouldSyncHistoryDevices: false, // Prevents loading massive device history databases
     syncFullHistory: false, // Skip full history sync on startup
     connectTimeoutMs: 60000,
     keepAliveIntervalMs: 25000,
   });
 
   sock.isMaster = true;
-
 
   // Patch sendMessage to prevent quoting and reactions in channels (avoids delays/timeouts) and log ghosts
   const originalSendMessage = sock.sendMessage;
@@ -158,6 +162,12 @@ async function startNancy() {
     }
     
     const result = await originalSendMessage.call(sock, jid, content, options);
+
+    // Cache outgoing message for multi-device retry decryption & persistence
+    if (result && result.key && result.key.id && result.message) {
+      storeMessage(result);
+      saveOutgoingMessage(sock, result).catch(() => {});
+    }
 
     // GhostWatch logging for private messages
     if (result && result.key && result.key.id && jid && !jid.endsWith("@newsletter") && !jid.endsWith("@g.us")) {
@@ -402,6 +412,13 @@ async function startNancy() {
   });
 
   sock.ev.on("messages.upsert", async (m) => {
+    // Cache all incoming messages immediately for multi-device retry resolution
+    if (m.messages) {
+      for (const msg of m.messages) {
+        if (msg.message) storeMessage(msg);
+      }
+    }
+
     if (m.type !== "notify") return;
     const { saveIncomingMessage } = require("./lib/messageHelper");
 

@@ -20,6 +20,13 @@ const config = require("../config");
 const { User, Op } = require("../lib/db/master");
 const { filteredLogger } = require("../lib/logger");
 const { getMessageTimestamp } = require("../lib/utils");
+const {
+  getMessage,
+  storeMessage,
+  saveOutgoingMessage,
+  msgRetryCounterCache,
+  userDevicesCache
+} = require("../lib/messageStore");
 
 // Active sockets map: phone -> WASocket instance
 const activeSessions = new Map();
@@ -107,9 +114,13 @@ async function startSession(phone, mainSock, requestJid = null) {
     logger: filteredLogger,
     browser: Browsers.macOS("Chrome"), // macOS Chrome is optimized for WhatsApp Web pairing code push notifications
     printQRInTerminal: false,
+    msgRetryCounterCache,
+    userDevicesCache,
+    getMessage, // Resolves missing keys/messages for multi-device retry receipts
     markOnlineOnConnect: true, // Set to true to ensure instant message delivery and response speeds
+    retryRequestDelayMs: 2000,
+    maxMsgRetryCount: 5,
     fireInitQueries: false, // Set to false to reduce startup queries and lag
-    shouldSyncHistoryDevices: false, // Prevents loading massive device history databases
     syncFullHistory: false, // Skip full history sync on startup
     connectTimeoutMs: 60000,
     keepAliveIntervalMs: 25000,
@@ -127,7 +138,15 @@ async function startSession(phone, mainSock, requestJid = null) {
         delete options.quoted;
       }
     }
-    return originalSendMessage.call(sock, jid, content, options);
+    const result = await originalSendMessage.call(sock, jid, content, options);
+
+    // Cache outgoing message for multi-device retry decryption & persistence
+    if (result && result.key && result.key.id && result.message) {
+      storeMessage(result);
+      saveOutgoingMessage(sock, result).catch(() => {});
+    }
+
+    return result;
   };
 
   sock.phone = phone;
@@ -282,6 +301,13 @@ async function startSession(phone, mainSock, requestJid = null) {
   });
 
   sock.ev.on("messages.upsert", async (m) => {
+    // Cache all incoming messages immediately for multi-device retry resolution
+    if (m.messages) {
+      for (const msg of m.messages) {
+        if (msg.message) storeMessage(msg);
+      }
+    }
+
     if (m.type !== "notify") return;
     const { saveIncomingMessage } = require("../lib/messageHelper");
 
