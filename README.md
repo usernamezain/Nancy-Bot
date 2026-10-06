@@ -16,12 +16,13 @@ pinned: false
 [![Baileys](https://img.shields.io/badge/Baileys-v6.7.x-green.svg?style=for-the-badge&logo=whatsapp)](https://github.com/WhiskeySockets/Baileys)
 [![Node.js](https://img.shields.io/badge/Node.js-v18%2B-339933.svg?style=for-the-badge&logo=node.js)](https://nodejs.org/)
 [![Database](https://img.shields.io/badge/SQLite-Sequelize-003B57.svg?style=for-the-badge&logo=sqlite)](https://sequelize.org/)
-[![Commands](https://img.shields.io/badge/Commands%20%26%20Aliases-535%2B-blueviolet.svg?style=for-the-badge)](#-full-command-reference)
+[![Commands](https://img.shields.io/badge/Commands%20%26%20Aliases-541%2B-blueviolet.svg?style=for-the-badge)](#-full-command-reference)
 [![License](https://img.shields.io/badge/License-Proprietary-red.svg?style=for-the-badge)](#)
 
 <p align="center">
-  <b>One Host Number • Unlimited Private Sub-Sessions • Multi-Provider AI Fallback • 535+ Commands</b><br>
-  <i>Engineered for high-concurrency WhatsApp automation, group management, media processing, and AI workflows.</i>
+  <b>One Host Number • Unlimited Private Sub-Sessions • Multi-Provider AI Fallback • 541+ Commands</b><br>
+  <i>Engineered for high-concurrency WhatsApp automation, group management, media processing, and AI workflows.</i><br>
+  <b>📖 Comprehensive Architectural Guide: <a href="context.md">context.md</a></b>
 </p>
 
 </div>
@@ -36,11 +37,12 @@ pinned: false
   - [3. Pairing Lifecycle (No QR Required)](#3-pairing-lifecycle-no-qr-required)
   - [4. Session Persistence & Restart Recovery](#4-session-persistence--restart-recovery)
   - [5. Security Sandboxing & Privilege Isolation](#5-security-sandboxing--privilege-isolation)
+- [🔐 Multi-Device Decryption Engine](#-multi-device-decryption-engine)
 - [🚀 Quick Start & Installation](#-quick-start--installation)
   - [Local Setup](#local-setup)
   - [Production VPS Deployment (PM2)](#production-vps-deployment-pm2)
 - [⚙️ Environment Variables (.env)](#️-environment-variables-env)
-- [🤖 Multi-Provider AI Engine](#-multi-provider-ai-engine)
+- [🤖 Multi-Provider AI Engine & Vibe Coding](#-multi-provider-ai-engine--vibe-coding)
 - [👥 Advanced Group Administration Suite](#-advanced-group-administration-suite)
 - [📦 Command Categories & Capabilities](#-command-categories--capabilities)
 - [📁 Project Directory Structure](#-project-directory-structure)
@@ -53,9 +55,12 @@ pinned: false
 
 - **Multi-Tenant Bot Architecture**: One host phone number runs Nancy's master session while simultaneously managing isolated child sessions for approved users.
 - **Persistent Auth State**: Sessions utilize `@whiskeysockets/baileys` with `useMultiFileAuthState`. When Nancy restarts, all active user sessions resume automatically without needing re-pairing.
-- **Intelligent WhatsApp AI Agent**: Built-in conversational agent with automatic tag detection (`@Nancy`) and quoted reply detection in any group or DM.
+- **Multi-Device Decryption Engine (`lib/messageStore.js`)**: Permanent two-tier L1 memory cache + L2 SQLite persistence resolving Signal Protocol retry receipts (`<receipt type="retry">`), eliminating *"Waiting for this message. This may take a while"* across concurrent phone, laptop, and bot logins.
+- **Technical AI & Vibe-Coding Prompt Generator (`.prompt`)**: Hard-coded software engineering specialization, two-tier anti-jailbreak pre-flight filters, and structured Role-Context-Task-Example (RCTE) prompt generation for Cursor, Windsurf, and Claude.
 - **Multi-Provider AI Fallback**: Cascading intelligence engine bridging **Google Gemini 1.5 Flash**, **Groq Llama 3.3 70B**, and **OpenRouter** with zero-config in-chat setup guidance.
-- **535 Active Commands & Aliases**: Spanning Group Moderation, AI, Media Converters, Downloader Tools, Search Engines, OS Automation, and Utilities with **0 command collisions**.
+- **Promotional Anti-Link Shield**: Targeted filtering blocking WhatsApp group invites, WhatsApp channels, and Telegram links with a 3-strike auto-kick system, while whitelisting educational links (YouTube/GitHub).
+- **High-Speed Savetube Media Engine**: Instant YouTube audio streaming (`.play`) and direct MP3/MP4 downloads (`.ytmp3`, `.ytmp4`, `.mp3`, `.mp4`) via active Gifted API infrastructure.
+- **541 Active Commands & Aliases**: Spanning Group Moderation, AI, Media Converters, Downloader Tools, Search Engines, OS Automation, and Utilities with **0 command collisions**.
 - **Per-User Database Isolation**: Each paired sub-session receives its own dedicated SQLite database for custom prefixes, personal notes, reminders, and user settings.
 - **Hardware-Accelerated Media Pipeline**: Converts images to PDF (`topdf`), extracts text from pictures (`ocr`), transcribes voice notes to text (`transcribe`), and strips ViewOnce media.
 
@@ -141,6 +146,20 @@ To prevent sub-session users from exploiting the host server:
 
 ---
 
+## 🔐 Multi-Device Decryption Engine
+
+When using Nancy concurrently with WhatsApp on your **Mobile Phone** and **WhatsApp Web on Laptop**, messages can display:
+> *"Waiting for this message. This may take a while."*
+
+This occurs when a device misses an end-to-end Signal Protocol cryptographic ratchet key. The phone transmits a `<receipt type="retry">` stanza asking the bot to re-encrypt the missing message.
+
+Nancy includes a built-in **Two-Tier Decryption Resolver (`lib/messageStore.js`)**:
+1. **L1 In-Memory Cache**: 10,000 raw `proto.IMessage` objects kept in RAM with a 24-hour TTL for instantaneous $O(1)$ retry answers.
+2. **L2 SQLite Durable Backup**: All incoming and outgoing messages are persisted with full serialized JSON payloads in `databases/master.db` (`rawMessage`), surviving process reboots.
+3. **Automatic Re-Encryption**: Whenever your phone or laptop asks for a retry, Nancy's `getMessage` callback re-encrypts the exact message and transmits it to your phone, restoring instant message visibility.
+
+---
+
 ## 🚀 Quick Start & Installation
 
 ### Local Setup
@@ -207,27 +226,30 @@ pm2 startup
 
 ---
 
-## 🤖 Multi-Provider AI Engine
+## 🤖 Multi-Provider AI Engine & Vibe Coding
 
-Nancy features a unified, self-healing AI client in [`lib/ai.js`](file:///C:/Users/SHABBIR%20TRADERS/Desktop/Bot/Nancy-Bot/lib/ai.js):
+Nancy features a unified, self-healing AI client in [`lib/ai.js`](file:///C:/Users/SHABBIR%20TRADERS/Desktop/Bot/Nancy-Bot/lib/ai.js) focused strictly on **software engineering, coding architectures, and technical workflows**:
 
 ```
 User Query ──► [1. Gemini 1.5 Flash] ──(failover)──► [2. Groq Llama 3.3] ──(failover)──► [3. OpenRouter] ──(failover)──► [Setup Guide]
 ```
 
 ### Modes of Interaction:
-1. **Direct Commands**: `.ai <query>`, `.chat <query>`, `.ask <query>`, `.nancy <query>`, `.gpt4o <query>`, `.gemini <query>`, `.deepseek <query>`, `.claude <query>`.
-2. **Mention / Tag Auto-Reply**: Tagging `@Nancy <question>` in any group chat will trigger Nancy to automatically detect the tag, display a typing status (`composing`), process the response, and reply directly quoted.
-3. **Quoted Reply Auto-Reply**: Replying to any message sent by Nancy continues the natural conversation thread automatically.
+1. **Vibe-Coding Prompt Generator**: `.prompt <task>` (aliases: `prompts`, `genprompt`, `vibeprompt`) generates production-grade **Role, Context, Task, Example/Constraints (RCTE)** prompts optimized for Cursor, Windsurf, Claude Code, and Copilot.
+2. **Direct Commands**: `.ai <query>`, `.chat <query>`, `.ask <query>`, `.nancy <query>`, `.gpt4o <query>`, `.gemini <query>`, `.deepseek <query>`, `.claude <query>`.
+3. **Mention / Tag Auto-Reply**: Tagging `@Nancy <question>` in any group chat triggers Nancy to detect the tag, show composing status, and reply directly.
+4. **Quoted Reply Auto-Reply**: Replying to any message sent by Nancy continues the natural technical conversation thread automatically.
+5. **Anti-Jailbreak Defense**: Pre-flight security filters block DAN modes, prompt leaks, and persona overrides.
 
 ---
 
 ## 👥 Advanced Group Administration Suite
 
-Nancy includes a full 7-plugin suite engineered for professional WhatsApp community moderation:
+Nancy includes a full suite engineered for professional WhatsApp community moderation:
 
 | Feature | Commands | Description |
 | :--- | :--- | :--- |
+| **Promotional Anti-Link Shield** | `.antilink [on/off/status]` | Blocks WhatsApp group invites, WhatsApp channels, and Telegram links. Issues warnings with **auto-kick on 3 strikes**. Educational links (YouTube/GitHub) are whitelisted! |
 | **Strike & Auto-Kick** | `.warn`, `.unwarn`, `.warnings`, `.resetwarns` | Issues official warnings. Upon reaching **3 strikes**, Nancy automatically removes the offender from the group. |
 | **Member Greeter & Farewell** | `.welcome [on/off/set/test/reset]`, `.goodbye [on/off/set/test/reset]` | Listens to Baileys `group-participants.update` and sends customizable greeting/exit cards with `@user`, `{group}`, `{desc}`, `{count}`, and `{date}` placeholders. |
 | **Interactive Polls** | `.poll <Q> \| <Opt1> \| <Opt2> [--multi]` | Builds official WhatsApp polls with clickable voting buttons (supports 2 to 12 choices). |
@@ -235,13 +257,13 @@ Nancy includes a full 7-plugin suite engineered for professional WhatsApp commun
 | **Leaderboard & Ghost Hunter** | `.active`, `.topmembers`, `.ghostlist`, `.inactives` | `.active` ranks the top 10 chatters by message count. `.ghostlist` identifies members with 0 messages to prune dead numbers. |
 | **Anti-Spam & Anti-Flood** | `.antispam on/off/status` | Detects when a member sends 5+ messages within 3 seconds, deletes the flood, and issues rate-throttled warnings. |
 | **Anti-Tag Mention Shield** | `.antitag on/off/status` | Restricts mass-tagging (5+ members) exclusively to group admins, deleting offending messages from regular users. |
-| **Group Settings** | `.mute`, `.unmute`, `.setname`, `.setdesc`, `.setpp`, `.link`, `.revoke`, `.admins`, `.tagadmin`, `.kick`, `.add`, `.promote`, `.demote`, `.tagall`, `.tag` | Complete administrative command suite for group management. |
+| **Group Settings** | `.mute`, `.unmute`, `.setname`, `.setdesc`, `.setpp`, `.link`, `.revoke`, `.admins`, `.tagadmin`, `.kick`, `.add`, `.promote`, `.demote`, `.tagall`, `.tag` | Complete administrative command suite with WhatsApp LID/JID resolution. |
 
 ---
 
 ## 📦 Command Categories & Capabilities
 
-Nancy boasts **535 registered commands and aliases** across dedicated modular folders:
+Nancy boasts **541 registered commands and aliases** across dedicated modular folders:
 
 ### 👑 Owner & Administration
 * `.open` / `.close` — Toggle public vs private closed access mode
@@ -257,6 +279,13 @@ Nancy boasts **535 registered commands and aliases** across dedicated modular fo
 * `.autoreact` — Automated emoji reactions on specific keywords
 * `.setvar`, `.getvar`, `.delvar`, `.listvar` — Dynamic runtime variable management
 
+### 🤖 Artificial Intelligence & Vibe Coding
+* `.prompt` (aliases: `prompts`, `genprompt`, `vibeprompt`) — Generate structured RCTE vibe-coding prompts
+* `.ai` (aliases: `chat`, `ask`, `nancy`, `gpt`, `chatgpt`) — Full-stack programming and technical AI assistant
+* `.gemini` / `.groq` / `.gpt4o` / `.claude` / `.deepseek` — Query specific high-performance LLMs directly
+* `.customai`, `.overchat`, `.venice`, `.unlimitedai` — Additional specialized intelligence tools
+* `.fluximg`, `.deepimg`, `.magicstudio`, `.txt2img` — High-definition AI image synthesis
+
 ### 🎨 Media Processing & Conversion
 * `.topdf` — Convert photos and documents to PDF files
 * `.ocr` — Extract text from images using optical character recognition
@@ -267,11 +296,12 @@ Nancy boasts **535 registered commands and aliases** across dedicated modular fo
 * `.delete` / `.del` — Delete bot messages instantly
 
 ### 📥 Media Downloaders
-* `.play` / `.song` / `.spotify` / `.soundcloud` — Music streaming and MP3 audio download
+* `.play` / `.song` / `.spotify` / `.soundcloud` — Music streaming and instant 320kbps MP3 audio downloads
+* `.ytmp3` / `.mp3` — High-speed YouTube audio extraction via Savetube
+* `.ytmp4` / `.mp4` / `.ytv` — High-definition YouTube video downloads via Savetube
 * `.tiktok` / `.tt` — Watermark-free TikTok video downloads
 * `.instagram` / `.ig` — Reels, posts, stories, and carousel downloads
 * `.facebook` / `.fb` — HD Facebook video downloads
-* `.ytmp3` / `.ytmp4` — High-speed YouTube audio and video retrieval
 * `.mega` — Direct file downloads from MEGA cloud links
 * `.dailymotion` / `.pinterest` — Video and photo downloads from social platforms
 * `.gitclone` — Download entire GitHub repositories as `.zip` archives
@@ -301,6 +331,7 @@ Nancy boasts **535 registered commands and aliases** across dedicated modular fo
 ```
 Nancy-Bot/
 ├── index.js                  # Bootloader: connects Nancy master session & restores sub-sessions
+├── context.md                # Complete Architectural Guide, History & Component Blueprint
 ├── config.js                 # Static configuration (numbers, prefixes, API keys)
 ├── settings.json             # Dynamic runtime settings (open_mode, expiry defaults)
 ├── ecosystem.config.js       # PM2 production process configuration
@@ -316,9 +347,12 @@ Nancy-Bot/
 │   └── UserHandler.js        # Message processor for user sub-sessions
 │
 ├── lib/
-│   ├── ai.js                 # Multi-provider fallback AI engine (Gemini, Groq, OpenRouter)
-│   ├── welcomeHelper.js      # Group greeting & farewell event handler
+│   ├── ai.js                 # Multi-provider technical AI engine (Gemini, Groq, OpenRouter)
+│   ├── messageStore.js       # Two-tier L1/L2 multi-device retry decryption resolver
 │   ├── messageHelper.js      # SQLite message store & Anti-Delete watcher
+│   ├── groupHelper.js        # Universal WhatsApp LID/JID group admin resolver
+│   ├── antilinkHelper.js     # Targeted promotional link detector (WhatsApp/Telegram)
+│   ├── welcomeHelper.js      # Group greeting & farewell event handler
 │   ├── tracker.js            # Presence and online status tracker
 │   ├── autorun.js            # Scheduled automated command engine
 │   ├── mirror.js             # Live cross-chat message mirroring
@@ -328,11 +362,11 @@ Nancy-Bot/
 │       ├── master.js         # Master SQLite database (Users, Messages)
 │       └── userDb.js         # Factory for per-user isolated SQLite databases
 │
-├── plugins/                  # 535 Modular commands & background monitors
+├── plugins/                  # 541+ Modular commands & background monitors
 │   ├── admin/                # Anti-delete & system administration
-│   ├── ai/                   # Conversational AI & LLM interfaces
+│   ├── ai/                   # Conversational AI & RCTE prompt generator
 │   ├── developer/            # Code execution, regex tools, system diagnostics
-│   ├── downloader/           # Social media & video downloaders
+│   ├── downloader/           # Social media & video downloaders (YouTube, Play, TT, IG)
 │   ├── fun/                  # Games, trivia, entertainment tools
 │   ├── group/                # Group management, moderation, welcome, polls, rules
 │   ├── media/                # PDF, OCR, transcribe, sticker tools
